@@ -6,7 +6,7 @@
  */
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -20,6 +20,7 @@ import {
 import { createModuleServer, type Handler } from '../src/server'
 import { createRouteTable } from '../src/routes'
 import { call } from './helpers'
+import { cleanup, live, unusedPort } from './bundle-process'
 
 const KEY = 'k'.repeat(43), OTHER_KEY = 'o'.repeat(43)
 const CONNECTION = `muse:${'0123456789abcdef'.repeat(2)}`
@@ -279,7 +280,7 @@ test('una respuesta de más de 64 KB es un error; una consulta que no devuelve u
 })
 
 const servers: Server[] = []
-after(() => { for (const server of servers) { server.closeAllConnections(); server.close() } })
+after(() => { for (const server of servers) { server.closeAllConnections(); server.close() } cleanup() })
 async function listen(server: Server): Promise<number> {
   servers.push(server)
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -323,5 +324,28 @@ startModule({ manifest: readManifest({ owner: 'dvi-base', key: 'shop', name: 'Ti
     assert.match(result.stderr, /Entrada de clientes: consulta "status": el nombre empieza por el esquema del módulo y un guion bajo \(shop_…\)/)
     assert.match(result.stderr, /Configuración del módulo incompleta o no válida\. Arranque cancelado\./)
     assert.doesNotMatch(result.stderr, /clave-fixture/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('un módulo que no declara consultas (o las deja en una lista vacía) arranca como antes: /mcp es 404 y no hay claves que gestionar', { timeout: 30_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dvi-door-none-'))
+  const index = JSON.stringify(join(import.meta.dirname, '..', 'src', 'index.ts'))
+  try {
+    for (const door of ['', ', clientDoor: { queries: [] }']) {
+      writeFileSync(join(dir, 'main.ts'), `import { readManifest, startModule } from ${index}
+startModule({ manifest: readManifest({ owner: 'dvi-base', key: 'shop', name: 'Tienda', schema: 'shop' }), routes: [], handlers: {}${door} })
+`)
+      const port = await unusedPort()
+      const env = { PATH: process.env.PATH, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port), PIMIA_BASE_URL: 'https://{tenant}.pimia.test.invalid',
+        DATABASE_URL: 'postgresql://fixture:clave-fixture@127.0.0.1:1/shop', DATABASE_OWNER_URL: 'postgresql://fixture:clave-fixture@127.0.0.1:1/shop', MIGRATIONS_DIR: join(import.meta.dirname, 'example', 'migrations') }
+      const child = spawn(process.execPath, ['--import', 'tsx', join(dir, 'main.ts')], { env, stdio: 'ignore' })
+      try {
+        assert.equal(await live(port), true, door || 'sin clientDoor')
+        const reply = await call(port, 'POST', '/mcp', { authorization: `Bearer ${KEY}`, ...MUSE }, JSON.stringify(callTool('shop_status')))
+        assert.equal(reply.status, 404, door || 'sin clientDoor'); assert.equal(reply.body, '')
+      } finally { child.kill('SIGKILL') }
+      const keys = spawnSync(process.execPath, ['--import', 'tsx', join(dir, 'main.ts'), 'client-key', 'list'], { env, encoding: 'utf8' })
+      assert.equal(keys.status, 1); assert.equal(JSON.parse(keys.stdout).reason, 'no_client_door')
+    }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
