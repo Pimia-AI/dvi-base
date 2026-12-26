@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./build": "./src/build.ts",
     "./testing/postgres": "./src/testing/postgres.ts",
-    "./testing/contract": "./src/testing/contract.ts"
+    "./testing/contract": "./src/testing/contract.ts",
+    "./testing/client-door": "./src/testing/client-door.ts"
   },
   "dependencies": {
     "@pimia/sdk": "0.36.0",

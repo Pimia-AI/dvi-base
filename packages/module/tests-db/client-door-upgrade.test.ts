@@ -110,11 +110,11 @@ test('una base con el módulo ya migrado se actualiza bien, y la imagen anterior
   const upgraded = migrateWith(NEW)
   assert.equal(upgraded.code, 0, upgraded.output)
   assert.deepEqual(upgraded.lines, [
-    { step: 'base_migrations', status: 'ok', schema: SCHEMA, applied: ['0001_client_keys', '0002_client_key_callers'], already_applied: 0 },
+    { step: 'base_migrations', status: 'ok', schema: SCHEMA, applied: ['0001_client_keys', '0002_client_key_callers', '0003_client_proposals'], already_applied: 0 },
     { step: 'migrations', status: 'ok', schema: SCHEMA, applied: [], already_applied: 1 },
   ])
   assert.deepEqual((await sql(ownerUrl, 'SELECT version, name FROM migrations ORDER BY version')).rows, [{ version: 1, name: 'notes' }])
-  assert.deepEqual((await sql(ownerUrl, 'SELECT version, name FROM base_migrations ORDER BY version')).rows, [{ version: 1, name: 'client_keys' }, { version: 2, name: 'client_key_callers' }])
+  assert.deepEqual((await sql(ownerUrl, 'SELECT version, name FROM base_migrations ORDER BY version')).rows, [{ version: 1, name: 'client_keys' }, { version: 2, name: 'client_key_callers' }, { version: 3, name: 'client_proposals' }])
   assert.deepEqual((await sql(ownerUrl, 'SELECT title FROM notes')).rows, [{ title: 'Antes de actualizar' }])
   // /api/version de la nueva dice lo mismo que la anterior (el DVI lo lee).
   assert.deepEqual(await observe(NEW), { ready: 200, version: VERSION })
@@ -156,12 +156,12 @@ test('las claves repartidas con la primera entrada de clientes siguen valiendo, 
   const { id, key } = runWith(FIRST_DOOR, 'client-key', 'create', '--tenant', 'demo', '--company', '1').lines[0]
   assert.equal(await status(FIRST_DOOR, key, 'app_connection'), 200)
   // 2. La nueva migra encima: la clave sigue, sin nombre, y afirmar un teléfono con ella ya no vale.
-  assert.deepEqual(migrateWith(NEW_DOOR).lines[0], { step: 'base_migrations', status: 'ok', schema: DOOR_SCHEMA, applied: ['0002_client_key_callers'], already_applied: 1 })
+  assert.deepEqual(migrateWith(NEW_DOOR).lines[0], { step: 'base_migrations', status: 'ok', schema: DOOR_SCHEMA, applied: ['0002_client_key_callers', '0003_client_proposals'], already_applied: 1 })
   const [row] = runWith(NEW_DOOR, 'client-key', 'list').lines[0].keys
   assert.deepEqual({ ...row, created_at: undefined }, { id, tenant: 'demo', company: '1', caller: null, verifies_phone: false, created_at: undefined })
   assert.equal(await status(NEW_DOOR, key, 'app_connection'), 200); assert.equal(await status(NEW_DOOR, key, 'phone'), 403)
   // 3. Volver atrás: la imagen anterior está lista sobre la base ya actualizada, su migrate no falla y la clave vale.
   assert.equal((await observe(FIRST_DOOR)).ready, 200)
-  assert.deepEqual(migrateWith(FIRST_DOOR).lines[0], { step: 'base_migrations', status: 'ok', schema: DOOR_SCHEMA, applied: [], already_applied: 2 })
+  assert.deepEqual(migrateWith(FIRST_DOOR).lines[0], { step: 'base_migrations', status: 'ok', schema: DOOR_SCHEMA, applied: [], already_applied: 3 })
   assert.equal(await status(FIRST_DOOR, key, 'app_connection'), 200)
 })

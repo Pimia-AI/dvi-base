@@ -1,40 +1,48 @@
 # La entrada de clientes (`POST /mcp`)
 
-Por aquí pregunta el **cliente** del negocio desde su propio asistente. Hoy, Muse: el cliente pregunta a su Muse, el
-conector de Muse pasa la pregunta a la app del negocio y devuelve la respuesta. Otros canales podrán usar la misma
-entrada.
+Por aquí habla el **cliente** del negocio con la app, a través de un agente: el suyo (Muse) o el que atiende el WhatsApp
+del negocio. El conector de ese canal pasa la pregunta a la app y devuelve la respuesta.
 
-La entrada es una pieza de la base. Quien construye el módulo solo declara sus consultas. La base se encarga de la clave
-de la empresa, de saber quién pregunta y de que cada consulta llegue solo a quien debe. Código:
-`packages/module/src/client-door.ts`, `client-keys.ts` y `base-migrations.ts`.
+La entrada es una pieza de la base. Quien construye el módulo solo declara dos listas:
+
+- **consultas** (`queries`), que solo leen;
+- **operaciones** (`operations`), que cambian algo, siempre en dos pasos: preparar y confirmar.
+
+La base se encarga de la clave de la empresa, de saber quién pregunta, de que cada consulta llegue solo a quien debe y de
+que nada cambie sin que el cliente haya visto antes las condiciones. Código: `packages/module/src/client-door.ts`,
+`client-operations.ts`, `client-keys.ts` y `base-migrations.ts`.
 
 ## Cuándo existe
 
-Solo si el módulo declara consultas al arrancar: `startModule({ …, clientDoor })` con al menos una en
-`clientDoor.queries`. La plantilla la trae puesta (`src/server/client-queries.ts`). Sin consultas, o con la lista
-vacía, `/mcp` es 404 y el módulo se comporta exactamente igual que antes: el mismo `migrate`, el mismo `/readyz` y
+Solo si el módulo declara algo al arrancar: `startModule({ …, clientDoor })` con al menos una consulta en
+`clientDoor.queries` o una operación en `clientDoor.operations`. La plantilla la trae puesta, con una consulta
+(`src/server/client-queries.ts`). Con las dos listas vacías, `/mcp` es 404 y el módulo se comporta exactamente igual que antes: el mismo `migrate`, el mismo `/readyz` y
 ninguna tabla de la base.
 
 ## El contrato con quien llama
 
-Es el del conector de Muse, y el que tendrá que seguir cualquier otro canal:
+Es el mismo para el conector de Muse, el de WhatsApp y cualquier otro canal:
 
 - **Transporte.** MCP por HTTP sin estado: un `POST /mcp` por llamada, con `tools/list` y `tools/call`, en JSON-RPC 2.0.
   Un aviso (sin `id`) recibe `202` sin cuerpo.
 - **Respuesta.** La respuesta útil va en `result.structuredContent`, que es el objeto que devuelve la consulta. También
-  va en `result.content` como texto, y `isError` es `false`.
+  va en `result.content` como texto, y `isError` es `false`. Solo es `true` cuando una operación se rechaza (ver «Preparar
+  y confirmar»).
 - **Errores de quien llama.** Unos argumentos que no casan con lo declarado (de más, que no son texto, demasiado largos
   o que faltan) se contestan con el error JSON-RPC `-32602`. Una consulta desconocida, también. Un método desconocido
   es `-32601`. Lo que no es JSON-RPC recibe `400`.
-- **Errores de la app.** Una consulta que falla da `503` sin detalles. Una respuesta de más de 64 KB es el error
+- **Errores de la app.** Una consulta que falla da `503` sin detalles; por qué, en el registro (ver «Lo que queda escrito de
+  un fallo»). Una respuesta de más de 64 KB es el error
   `-32603`.
-- **Lo que admite el conector.** Muestra solo las consultas con `readOnlyHint: true`. Por eso todas se anuncian así, y la
-  base las ejecuta en una transacción de solo lectura: una consulta que intenta escribir falla. Admite como mucho 32
-  consultas, así que un módulo que declara más no arranca. Y no pasa respuestas de más de 64 KB.
+- **Lo que admiten los conectores.** El de Muse muestra solo lo que lleva `readOnlyHint: true`. Todas las consultas se
+  anuncian así, y la base las ejecuta en una transacción de solo lectura: una consulta que intenta escribir falla. Se
+  admiten como mucho 32 herramientas, con nombres de 48 caracteres como mucho: un módulo que se pasa no arranca. Y no se
+  pasan respuestas de más de 64 KB.
 
 Cabeceras que llegan al handler, **solo en esta ruta**: `Authorization: Bearer <clave>`, `Channel`,
 `Contact-Verification`, `Contact-Address`, `Contact-Phone`, `Contact-External-Id`, `Organization-Address` y
-`Accept-Language`. Hoy Muse envía `Channel: muse`, `Contact-Verification: app_connection` y
+`Accept-Language`; y las del turno, `Conversation-Id`, `Turn-Id`, `Turn-Attempt` y `Context-Since` (ver «El turno»). Hoy
+Muse envía `Channel: muse`, `Contact-Verification: app_connection` y
 `Contact-Address: muse:<32 hex>`. La entrada no admite solo `muse`: el canal no se filtra. Un conector que recibe al
 cliente en un canal que trae su teléfono, como WhatsApp, envía `Contact-Verification: phone` y `Contact-Phone`, y
 necesita una clave que se lo permita (ver «Qué puede afirmar cada clave»).
@@ -128,6 +136,96 @@ cada conector. Los candidatos solo se buscan para las consultas `customer`.
 Las consultas se llaman como el esquema del módulo seguido de un guion bajo (`notes_…`), porque un negocio podrá tener
 varias apps. Si una no cumple, el módulo no arranca y dice cuál.
 
+## Preparar y confirmar
+
+Lo que cambia algo son las operaciones. El módulo declara cada una **una sola vez**, con una función `run` que la hace y
+devuelve sus condiciones. La base la convierte en dos herramientas y añade una más para todas:
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `<esquema>_prepare_<nombre>` | Comprueba la petición y contesta con las condiciones exactas (`terms`) y un `proposal_id`. No cambia nada |
+| `<esquema>_confirm_<nombre>` | Hace lo que se preparó. Solo recibe el `proposal_id` |
+| `<esquema>_get_pending_proposal` | Lo preparado y sin confirmar en esta conversación (`pending`) y lo último confirmado (`last_result`) |
+
+Los nombres, los códigos y las reglas son los mismos que usa Boksia: un agente que sabe reservar en una app, sabe en otra.
+
+**Al preparar**, la base ejecuta `run` de verdad, se queda con las condiciones y **lo deshace**. Así las condiciones son
+las reales, con todas las reglas del módulo, y no una estimación escrita aparte. La propuesta vale 2 horas.
+
+**Al confirmar**, vuelve a ejecutar `run` con los argumentos guardados. Si las condiciones ya no son las que vio el
+cliente, deshace y contesta `terms_changed`. Si son las mismas, guarda la operación y su resultado a la vez.
+
+Lo que se garantiza:
+
+- **No se hace dos veces.** Repetir la confirmación, a la vez o más tarde, da la misma respuesta durante un día y no
+  vuelve a hacer nada. Pasado el día, da `proposal_not_found`, y tampoco hace nada.
+- **El cliente ha podido contestar.** No se confirma en el mismo turno que preparó (`confirmation_same_turn`), y en un
+  turno solo se prepara una cosa (`proposal_same_turn`).
+- **Hay una sola propuesta viva por cliente y conversación.** Preparar otra cosa en un turno posterior retira la
+  anterior, también si se rechaza: un «sí» no puede caer en algo que el cliente ya había cambiado.
+- **La propuesta es de quien la pidió:** ese teléfono, en esa conversación, con esa empresa y para esa operación.
+
+Lo que **no** se garantiza: que el cliente dijera que sí. Eso lo entiende el agente, y nadie más lo comprueba.
+
+### Quién puede
+
+Solo un cliente con el **teléfono verificado**, por una clave que pueda afirmarlo y con el turno en las cabeceras. A los
+demás no se les ofrecen las operaciones en `tools/list`, y si las llaman reciben `forbidden`. Por Muse, por tanto, hoy no
+aparecen.
+
+`run` recibe el teléfono entero, porque lo necesita para apuntarlo. No viene de un argumento, sino del canal. También
+recibe `customer`, la referencia del cliente con ese teléfono, o `null` si es nuevo. Si hay más de una ficha con ese
+número, la base contesta `customer_ambiguous` y no ejecuta nada.
+
+### El turno
+
+Lo pone quien llama, nunca el modelo:
+
+| Cabecera | Qué es |
+| --- | --- |
+| `Conversation-Id` | La conversación. Obligatoria |
+| `Turn-Id` | El turno: lo que contesta el agente a un mensaje del cliente. Obligatoria |
+| `Turn-Attempt` | El intento de ese turno, desde 1. Uno mayor retira lo que prepararon los anteriores: su respuesta no llegó al cliente |
+| `Context-Since` | Desde cuándo cuenta lo hablado. Una propuesta anterior ya no vale, por ejemplo porque ha contestado una persona del negocio |
+
+### Las respuestas
+
+- **Preparada:** `{proposal_id, kind, terms, terms_data?, expires_at, next}`.
+- **Hecha:** `{done: true, kind, proposal_id, result}`. Solo está hecha si dice `done: true`.
+- **Rechazada:** `isError: true` y `{error: {code, message, …}}`. No se ha hecho nada. Los códigos de la base son
+  `proposal_not_found`, `proposal_expired`, `terms_changed`, `proposal_same_turn`, `confirmation_same_turn`,
+  `customer_ambiguous`, `forbidden` y `validation_failed`. Los demás son del módulo (`slot_taken`…).
+- **No se sabe:** `503` con `Retry-After: 2`. Repetir la misma llamada, con el mismo turno, es seguro.
+
+### Lo que queda escrito de un fallo
+
+Cuando una consulta o una operación falla (no cuando se rechaza), el módulo escribe una línea en su registro, y sale con
+`docker logs`: la herramienta (`tool`), la clase de error, el código de PostgreSQL con su tabla y su restricción si los hay,
+y el sitio del código (`at`). El mensaje del error no se escribe, porque puede llevar datos del cliente.
+
+### Lo que queda guardado
+
+En `base_client_proposals`, y es de paso. Una propuesta se borra al caducar, a las 2 horas. Al confirmarla se vacía lo que
+dijo el cliente y queda el resultado durante un día. El teléfono no se guarda: solo la huella de teléfono y conversación.
+El módulo borra lo caducado cada hora.
+
+## Probar las consultas y las operaciones de un módulo
+
+`@dvi-base/module/testing/client-door` da un cliente de prueba que habla por la entrada de verdad, contra el PostgreSQL de
+`npm run test:db`. La prueba del módulo no tiene que copiar las reglas de la base:
+
+```ts
+import { BASE_MIGRATIONS, testClient } from '@dvi-base/module/testing/client-door'
+await migrate({ ownerUrl, runtimeRole, schema, migrations, baseMigrations: BASE_MIGRATIONS })
+const client = await testClient({ door: clientDoor, schema, ownerUrl, pool, scope, phone: '+447700900123' })
+const { proposal_id } = await client.call('shop_prepare_booking', { slot: '10:00' }) as { proposal_id: string }
+client.nextMessage() // el cliente ha contestado: otro turno
+await client.call('shop_confirm_booking', { proposal_id })
+```
+
+Sin `phone`, pregunta como Muse: con una conexión y sin teléfono. Y si `run` falla, `call` lanza su error, que la entrada
+de verdad calla.
+
 ## Las tablas de la base
 
 Van en el esquema del módulo, con el prefijo `base_`, y llevan **su propio historial**, `base_migrations`, aparte del
@@ -137,7 +235,8 @@ del módulo. Así las migraciones de cada módulo se siguen numerando desde `000
   `{"step":"base_migrations",…}`.
 - Su SQL viaja dentro de `server.cjs`.
 - `/readyz` las comprueba. `/api/version` no las enumera: dice lo mismo que antes, porque lo lee el DVI.
-- El rol de ejecución solo las lee. El migrador le quita `INSERT` y `UPDATE`, y además llevan seguridad por filas con
+- El rol de ejecución solo las lee, salvo `base_client_proposals`, que escribe y limpia él: es la única tabla del esquema
+  en la que puede borrar. A las demás, el migrador les quita `INSERT` y `UPDATE`, y además llevan seguridad por filas con
   solo política de lectura. Esa política sigue valiendo si, al volver a una imagen anterior, su `migrate` le concede
   escribir en todas las tablas del esquema.
 - Esa imagen anterior no sabe qué puede afirmar cada clave: mientras esté en marcha, cree el teléfono de cualquiera de
@@ -149,9 +248,11 @@ del módulo. Así las migraciones de cada módulo se siguen numerando desde `000
 
 - **No guarda vínculos** entre conexiones y clientes: la referencia que llega basta.
 - **Muse aún no envía un teléfono verificado.** Hoy su conector solo manda `app_connection`, así que por Muse las
-  consultas `customer` contestan `{"identified": false}`. Funcionarán cuando el conector diga a la app el teléfono
-  demostrado, que es un cambio del conector, no de la base. Las `anyone` ya funcionan. Las `connection` también, pero
-  por esta entrada todavía no se escribe nada, así que de momento no tienen qué enseñar.
+  consultas `customer` contestan `{"identified": false}` y las operaciones no se ofrecen. Funcionarán cuando el conector
+  diga a la app el teléfono demostrado (y, para las operaciones, el turno), que es un cambio del conector, no de la base.
+  Las `anyone` y las `connection` ya funcionan.
+- **Una operación no recibe la conexión**, solo el teléfono: lo que se hace por aquí se encuentra después con una consulta
+  `customer`.
 - No admite `initialize` ni otros métodos de MCP: el contrato del conector son `tools/list` y `tools/call`.
-- Las consultas no reciben `Accept-Language` ni `Channel`. Llegan al handler, pero ninguna regla las usa todavía.
+- Ni las consultas ni las operaciones reciben `Accept-Language` ni `Channel`. Llegan al handler, pero ninguna regla las usa todavía.
 - No limita las peticiones por clave: lo hace el conector.

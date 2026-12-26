@@ -16,7 +16,8 @@ import type { Ui } from './ui'
  *
  * Con entrada de clientes (`clientDoor`, el handler de `client-door.ts`), la tabla lleva además `POST /mcp`, y solo a
  * esa ruta le llegan también las cabeceras del canal (`Channel`, `Contact-…`, `Organization-Address`,
- * `Accept-Language`). Su handler va el último: el dominio no lo puede sustituir.
+ * `Accept-Language`) y las del turno (`Conversation-Id`, `Turn-Id`, `Turn-Attempt`, `Context-Since`). Su handler va el
+ * último: el dominio no lo puede sustituir.
  */
 export type Handler = (request: Request, params: RouteParams) => Promise<Response>
 type MethodHandlers<R extends RouteDef> = { [M in R['methods'][number]]: Handler }
@@ -30,7 +31,8 @@ export const MAX_BODY_BYTES = 64 * 1024
 /** Lo único que el módulo lee de la petición: ni cookies, ni `host`, ni `x-forwarded-*`. */
 const FORWARDED_HEADERS = ['authorization', 'company', 'x-pimia-tenant', 'content-type'] as const
 /** Y, solo en `/mcp`, las del conector que trae al cliente (`docs/entrada-de-clientes.md`). */
-const CLIENT_DOOR_HEADERS = ['channel', 'contact-verification', 'contact-address', 'contact-phone', 'contact-external-id', 'organization-address', 'accept-language'] as const
+const CLIENT_DOOR_HEADERS = ['channel', 'contact-verification', 'contact-address', 'contact-phone', 'contact-external-id', 'organization-address', 'accept-language',
+  'conversation-id', 'turn-id', 'turn-attempt', 'context-since'] as const
 /** Del handler no se copian el tamaño ni la conexión (los pone este servidor), ni nunca `X-Powered-By`. */
 const DROPPED_HEADERS = new Set(['content-length', 'transfer-encoding', 'connection', 'keep-alive', 'x-powered-by'])
 const EMPTY = Buffer.alloc(0)

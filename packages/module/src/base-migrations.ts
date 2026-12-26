@@ -17,6 +17,11 @@ import { sha256, type Migration } from './migrations'
  *
  * 0002, quién llama con cada clave (`caller`) y si puede afirmar que un teléfono está verificado (`verifies_phone`). Las
  * claves que ya existían se quedan sin nombre y sin poder afirmarlo.
+ *
+ * 0003, lo que un cliente ha preparado y confirmado hablando con un agente (`client-operations.ts`). Es la única tabla de
+ * la base que escribe el rol de ejecución, y la única en la que puede borrar (`BASE_RUNTIME_TABLES`): son datos de paso,
+ * con lo que dijo el cliente, y se van a las 2 horas o, ya confirmados y vacíos, al día. Del cliente solo queda la huella
+ * de su teléfono y su conversación. El índice único es la regla: una propuesta viva por cliente y conversación.
  */
 const CLIENT_KEYS = `CREATE TABLE base_client_keys (
   key_hash bytea PRIMARY KEY CHECK (length(key_hash) = 32),
@@ -33,10 +38,35 @@ const CLIENT_KEY_CALLERS = `ALTER TABLE base_client_keys
   ADD COLUMN verifies_phone boolean NOT NULL DEFAULT false;
 `
 
+const CLIENT_PROPOSALS = `CREATE TABLE base_client_proposals (
+  tenant_id text NOT NULL CHECK (length(tenant_id) BETWEEN 1 AND 63),
+  company_id text NOT NULL CHECK (length(company_id) BETWEEN 1 AND 64),
+  id text NOT NULL CHECK (id ~ '^prp_[0-9a-f]{24}$'),
+  owner_hash bytea NOT NULL CHECK (length(owner_hash) = 32),
+  kind text NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,47}$'),
+  args jsonb,
+  terms text,
+  terms_data jsonb,
+  turn_id text NOT NULL,
+  turn_attempt integer NOT NULL CHECK (turn_attempt > 0),
+  prepared_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  confirmed_at timestamptz,
+  result jsonb,
+  PRIMARY KEY (tenant_id, company_id, id),
+  CHECK ((confirmed_at IS NULL) = (result IS NULL)),
+  CHECK ((confirmed_at IS NULL) = (args IS NOT NULL AND terms IS NOT NULL))
+);
+CREATE UNIQUE INDEX base_client_proposals_live ON base_client_proposals (tenant_id, company_id, owner_hash) WHERE confirmed_at IS NULL;
+CREATE INDEX base_client_proposals_owner ON base_client_proposals (tenant_id, company_id, owner_hash);
+CREATE INDEX base_client_proposals_expiry ON base_client_proposals (expires_at);
+`
+
 const baseMigration = (version: number, name: string, sql: string): Migration =>
   ({ version, name, file: `base/${String(version).padStart(4, '0')}_${name}.sql`, sql, checksum: sha256(sql) })
 
 export const BASE_MIGRATIONS: readonly Migration[] = Object.freeze([
   baseMigration(1, 'client_keys', CLIENT_KEYS),
   baseMigration(2, 'client_key_callers', CLIENT_KEY_CALLERS),
+  baseMigration(3, 'client_proposals', CLIENT_PROPOSALS),
 ])

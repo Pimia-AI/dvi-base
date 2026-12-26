@@ -14,9 +14,10 @@ import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type pg from 'pg'
 import {
-  checkClientDoor, createClientDoor, hashClientKey, identifyClient, normalizePhone, ClientDoorError, MAX_CLIENT_QUERIES,
+  checkClientDoor, createClientDoor, describeFailure, hashClientKey, identifyClient, normalizePhone, ClientDoorError, MAX_CLIENT_QUERIES,
   type ClientDoor, type ClientQuery, type CustomerCandidate,
 } from '../src/client-door'
+import type { ClientOperation } from '../src/client-operations'
 import { createModuleServer, type Handler } from '../src/server'
 import { createRouteTable } from '../src/routes'
 import { call } from './helpers'
@@ -128,7 +129,7 @@ test('lo que declara el módulo se comprueba: nombres con el esquema delante, pa
   assert.doesNotThrow(() => checkClientDoor(door, 'shop'))
   for (const [label, queries, extra] of [
     ['sin el esquema delante', [{ ...ok, name: 'status' }]], ['otro esquema', [{ ...ok, name: 'other_status' }]], ['solo el prefijo', [{ ...ok, name: 'shop_' }]],
-    ['mayúsculas', [{ ...ok, name: 'shop_Status' }]], ['guion', [{ ...ok, name: 'shop-status' }]], ['largo', [{ ...ok, name: `shop_${'x'.repeat(60)}` }]],
+    ['mayúsculas', [{ ...ok, name: 'shop_Status' }]], ['guion', [{ ...ok, name: 'shop-status' }]], ['largo', [{ ...ok, name: `shop_${'x'.repeat(44)}` }]],
     ['repetido', [ok, ok]], ['para quién no válido', [{ ...ok, audience: 'everyone' }]], ['sin para quién', [{ ...ok, audience: undefined }]],
     ['sin descripción', [{ ...ok, description: ' ' }]], ['sin run', [{ ...ok, run: undefined }]],
     ['argumento no de texto', [{ ...ok, properties: { n: { type: 'number', description: 'x' } } }]], ['argumento sin descripción', [{ ...ok, properties: { n: { type: 'string', description: '' } } }]],
@@ -138,6 +139,19 @@ test('lo que declara el módulo se comprueba: nombres con el esquema delante, pa
     ['más de 32', Array.from({ length: MAX_CLIENT_QUERIES + 1 }, (_, i) => ({ ...ok, name: `shop_q${i}` }))],
   ] as [string, unknown[], Partial<ClientDoor>?][]) assert.throws(check(queries, extra), ClientDoorError, label)
   assert.doesNotThrow(check(Array.from({ length: MAX_CLIENT_QUERIES }, (_, i) => ({ ...ok, name: `shop_q${i}` }))))
+  // Las operaciones: su nombre va sin el esquema, y cuentan las dos herramientas de cada una y la de la propuesta pendiente.
+  const operation: ClientOperation = { name: 'booking', description: 'x', run: async () => ({ terms: 'x', result: {} }) }
+  const withOperations = (operations: unknown, queries: unknown[] = []) => check(queries, { operations: operations as ClientOperation[] })
+  assert.doesNotThrow(withOperations([operation])); assert.doesNotThrow(withOperations([operation, { ...operation, name: 'cancellation' }], [ok]))
+  assert.doesNotThrow(withOperations([{ ...operation, name: 'x'.repeat(35) }]), 'shop_prepare_ y 35 letras: 48')
+  for (const [label, operations, queries] of [
+    ['no es una lista', operation], ['repetida', [operation, operation]], ['mayúsculas', [{ ...operation, name: 'Booking' }]], ['vacío', [{ ...operation, name: '' }]],
+    ['sin descripción', [{ ...operation, description: '' }]], ['sin run', [{ ...operation, run: undefined }]], ['required sin declarar', [{ ...operation, required: ['slot'] }]],
+    ['más de 48 con el prefijo', [{ ...operation, name: 'x'.repeat(36) }]],
+    ['una consulta con el nombre de una herramienta', [operation], [{ ...ok, name: 'shop_confirm_booking' }]], ['y con el de la pendiente', [operation], [{ ...ok, name: 'shop_get_pending_proposal' }]],
+    ['más de 32 herramientas', [operation], Array.from({ length: MAX_CLIENT_QUERIES - 2 }, (_, i) => ({ ...ok, name: `shop_q${i}` }))],
+  ] as [string, unknown, unknown[]?][]) assert.throws(withOperations(operations, queries), ClientDoorError, label)
+  assert.doesNotThrow(withOperations([operation], Array.from({ length: MAX_CLIENT_QUERIES - 3 }, (_, i) => ({ ...ok, name: `shop_q${i}` }))))
   // Y, al crear la entrada, lo mismo.
   assert.throws(() => createClientDoor({ queries: [{ ...ok, name: 'status' }] }, { schema: 'shop', database: () => fakePool().pool }), ClientDoorError)
 })
@@ -292,16 +306,28 @@ test('una respuesta de más de 64 KB es un error; una consulta que no devuelve u
     { name: 'shop_list', audience: 'anyone', description: 'x', run: async () => [] as unknown as Record<string, unknown> },
     { name: 'shop_fails', audience: 'anyone', description: 'x', run: async () => { throw new Error('sql privado') } },
   ] }
-  const handler = createClientDoor(big, { schema: 'shop', database: () => pool })
+  const failures: string[] = []
+  const handler = createClientDoor(big, { schema: 'shop', database: () => pool, onFailure: (error, tool) => failures.push(describeFailure(error, tool)) })
   assert.deepEqual((await (await handler(mcp(MUSE, callTool('shop_big')), {})).json()).error, { code: -32603, message: 'answer too large' })
   await assert.rejects(handler(mcp(MUSE, callTool('shop_list')), {}), ClientDoorError)
   calls.length = 0
   await assert.rejects(handler(mcp(MUSE, callTool('shop_fails')), {}), /sql privado/)
   assert.deepEqual(calls.slice(1), ['connect', 'BEGIN READ ONLY', 'ROLLBACK', 'release(discard)'], 'se deshace y la conexión se descarta')
+  assert.deepEqual(failures.map(line => JSON.parse(line).tool), ['shop_list', 'shop_fails'], 'y queda escrito cuál falló')
   // En el servidor, lo que falla sale como 503 sin detalles.
   const port = await listen(createModuleServer({ routes: [], handlers: {} }, { clientDoor: handler }))
   const reply = await call(port, 'POST', '/mcp', { authorization: `Bearer ${KEY}`, ...MUSE }, JSON.stringify(callTool('shop_fails')))
   assert.equal(reply.status, 503); assert.doesNotMatch(reply.body, /privado/)
+})
+
+test('lo que se escribe de un fallo dice dónde está, y nunca su mensaje, que puede llevar datos del cliente', () => {
+  const failure = Object.assign(new Error('Key (phone)=(+447700900123) already exists.\n    at Marta Ruiz'), { name: 'DatabaseError', code: '23505', table: 'bookings', constraint: 'bookings_slot', detail: 'Key (phone)=(+447700900123)' })
+  const line = describeFailure(failure, 'shop_confirm_booking')
+  const { at, ...rest } = JSON.parse(line)
+  assert.deepEqual(rest, { step: 'client_door', status: 'error', tool: 'shop_confirm_booking', error: 'DatabaseError', code: '23505', table: 'bookings', constraint: 'bookings_slot' })
+  assert.match(at[0], /client-door\.test\.ts:\d+:\d+/); assert.ok(at.length <= 3)
+  assert.doesNotMatch(line, /7700900123|Marta/); assert.doesNotMatch(line, /\n/)
+  assert.equal(describeFailure('Marta', 'x'), '{"step":"client_door","status":"error","tool":"x","error":"string"}')
 })
 
 const servers: Server[] = []
@@ -324,9 +350,10 @@ test('POST /mcp solo existe con entrada de clientes, y solo ahí llegan las cabe
   const hijack: Handler = async () => Response.json({ hijacked: true })
   const port = await listen(createModuleServer({ routes, handlers: { echo: { POST: echo }, clientDoor: { POST: hijack } } as never }, { clientDoor: doorEcho }))
   const all = { authorization: `Bearer ${KEY}`, company: '1', 'x-pimia-tenant': 'demo', 'content-type': 'application/json', channel: 'muse', 'contact-verification': 'app_connection',
-    'contact-address': CONNECTION, 'contact-phone': '+447700900123', 'contact-external-id': 'x-1', 'organization-address': 'shop', 'accept-language': 'es', cookie: 'a=b', 'x-forwarded-for': '10.0.0.1' }
+    'contact-address': CONNECTION, 'contact-phone': '+447700900123', 'contact-external-id': 'x-1', 'organization-address': 'shop', 'accept-language': 'es',
+    'conversation-id': 'c-1', 'turn-id': 't-1', 'turn-attempt': '1', 'context-since': '2026-12-26T10:00:00Z', cookie: 'a=b', 'x-forwarded-for': '10.0.0.1' }
   const atDoor = JSON.parse((await call(port, 'POST', '/mcp', all, '{}')).body)
-  assert.deepEqual(Object.keys(atDoor).sort(), ['accept-language', 'authorization', 'channel', 'company', 'contact-address', 'contact-external-id', 'contact-phone', 'contact-verification', 'content-type', 'organization-address', 'x-pimia-tenant'])
+  assert.deepEqual(Object.keys(atDoor).sort(), ['accept-language', 'authorization', 'channel', 'company', 'contact-address', 'contact-external-id', 'contact-phone', 'contact-verification', 'content-type', 'context-since', 'conversation-id', 'organization-address', 'turn-attempt', 'turn-id', 'x-pimia-tenant'])
   const elsewhere = JSON.parse((await call(port, 'POST', '/api/echo', all, '{}')).body)
   assert.deepEqual(Object.keys(elsewhere).sort(), ['authorization', 'company', 'content-type', 'x-pimia-tenant'])
   const get = await call(port, 'GET', '/mcp')

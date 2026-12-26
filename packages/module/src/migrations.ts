@@ -14,14 +14,15 @@ import pg from 'pg'
  *   SHA-256 de los bytes del fichero: si una migración ya aplicada cambia, el migrador para y `/readyz` dice que no.
  * - Un cerrojo consultivo por esquema: dos procesos que migran a la vez no aplican nada dos veces.
  * - Lo aplica el rol propietario. Al terminar, el rol de ejecución recibe `USAGE` en el esquema, `SELECT, INSERT,
- *   UPDATE` en sus tablas y solo `SELECT` en el historial. Nunca `DELETE` ni DDL.
+ *   UPDATE` en sus tablas y solo `SELECT` en el historial. Nunca `DELETE` en las del módulo, ni DDL.
  *
  * Las tablas propias de la base (`base_…`, en el mismo esquema) llevan **su propio historial**, `base_migrations`, con
  * la misma forma, y así las del módulo se siguen numerando desde `0001`. Solo se aplican si quien migra las pasa
  * (`baseMigrations`; hoy, cuando el módulo tiene entrada de clientes), con el mismo cerrojo y antes que las del módulo.
  * Las escribe quien mantiene la base y son siempre aditivas: una versión anterior tolera las que no conoce, para poder
  * volver atrás. Con ellas, el rol de ejecución solo lee las tablas `base_…`: se le quitan `INSERT` y `UPDATE`, y además
- * llevan seguridad por filas con solo política de lectura, que sigue valiendo si un migrador anterior se los devuelve.
+ * llevan seguridad por filas con solo política de lectura, que sigue valiendo si un migrador anterior se los devuelve. La
+ * excepción son las de `BASE_RUNTIME_TABLES`, que escribe y limpia él.
  */
 export interface Migration { version: number; name: string; file: string; sql: string; checksum: string }
 export interface AppliedMigration { version: number; name: string; checksum: string }
@@ -35,6 +36,8 @@ export class MigrationError extends Error {
 }
 /** El historial de las tablas propias de la base, aparte del del módulo (`migrations`). */
 export const BASE_HISTORY = 'base_migrations'
+/** Las tablas de la base que escribe el rol de ejecución, y en las que además borra: datos de paso que caducan solos. */
+export const BASE_RUNTIME_TABLES: readonly string[] = ['base_client_proposals']
 /** Las dos tablas de historial: nombres fijos, nunca datos de fuera. */
 type HistoryTable = 'migrations' | typeof BASE_HISTORY
 
@@ -231,9 +234,12 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
     await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role}`)
     await client.query(`REVOKE INSERT, UPDATE ON ${schema}.migrations FROM ${role}`)
     if (options.baseMigrations) {
-      // Las tablas de la base (su historial y las que creen sus migraciones): el rol de ejecución solo las lee.
+      // Las tablas de la base (su historial y las que creen sus migraciones): el rol de ejecución solo las lee, salvo las de paso.
       const { rows } = await client.query<{ name: string }>(`SELECT tablename AS name FROM pg_tables WHERE schemaname = $1 AND tablename LIKE 'base\\_%' ORDER BY 1`, [options.schema])
-      for (const table of rows) await client.query(`REVOKE INSERT, UPDATE ON ${schema}.${ident(client, table.name)} FROM ${role}`)
+      for (const { name } of rows) {
+        const table = `${schema}.${ident(client, name)}`
+        await client.query(BASE_RUNTIME_TABLES.includes(name) ? `GRANT DELETE ON ${table} TO ${role}` : `REVOKE INSERT, UPDATE ON ${table} FROM ${role}`)
+      }
     }
     await client.query('COMMIT')
     return result

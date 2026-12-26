@@ -17,3 +17,4 @@ export {
   type ClientDoor, type ClientQuery, type ClientAudience, type ClientAnswer, type ClientQueryArgument, type ClientDatabase,
   type AnyoneContext, type ConnectionContext, type CustomerContext, type CustomerCandidate, type CandidatesContext,
 } from './client-door'
+export { OperationRefused, type ClientOperation, type OperationContext, type OperationOutcome } from './client-operations'

@@ -3,7 +3,7 @@
 Este módulo es una vertical sobre **Pimia ERP**, hecha con **dvi-base**. Pimia ERP da la identidad, la sesión, la
 empresa y los permisos; la base da el servidor, la sesión contra Pimia, la base de datos, las migraciones, la entrada
 de clientes, el kit de interfaz y el arranque local. **Tú escribes solo el dominio**: sus tablas, sus rutas, sus
-pantallas y lo que pueden preguntar sus clientes.
+pantallas y lo que pueden preguntar y hacer sus clientes.
 
 ## 1. Qué es tuyo y qué no tocas
 
@@ -13,7 +13,7 @@ pantallas y lo que pueden preguntar sus clientes.
 | `migrations/0001_nombre.sql`… | tuyo | Las tablas del dominio, en orden y sin huecos. Una migración aplicada **no se edita nunca**: se añade otra |
 | `seeds/0001_nombre.sql`… | tuyo | Datos de ejemplo para el arranque local (instancia `demo`, empresas 1, 2 y 3 del doble). Nunca llegan a producción |
 | `src/server/api.ts` y lo que importe | tuyo | La tabla de rutas (`/api/…`) y sus handlers |
-| `src/server/client-queries.ts` | tuyo | Lo que los clientes del negocio pueden preguntar desde su asistente (`POST /mcp`, §4) |
+| `src/server/client-queries.ts` | tuyo | Lo que los clientes del negocio pueden preguntar y hacer hablando con un agente (`POST /mcp`, §4) |
 | `src/ui/` | tuyo | Las pantallas, en `/app/…`, hechas con `@dvi-base/kit` |
 | `tests/` | tuyo | Las pruebas del dominio |
 | `.dvi/documentos.yml` | tuyo | Qué documentos de la vertical lee el taller. Trae un ejemplo válido; su forma, en sus comentarios |
@@ -85,7 +85,8 @@ git ni en ningún otro sitio.
   pregunta y hace cumplir para quién es cada consulta. Contrato completo: `docs/entrada-de-clientes.md` de dvi-base.
 
   Cada consulta lleva:
-  - `name`: empieza por el esquema del módulo y `_` (`__SCHEMA___…`). Si no, el módulo no arranca.
+  - `name`: empieza por el esquema del módulo y `_` (`__SCHEMA___…`), con 48 caracteres como mucho. Si no, el módulo no
+    arranca.
   - `description`: la lee el asistente para decidir cuándo usarla. Va en inglés, como lo demás que lee el modelo.
   - `properties`: sus argumentos, solo de texto (`{ type: 'string', description, maxLength? }`), y `required`.
   - `audience`: para quién es. La base lo hace cumplir antes de ejecutarla:
@@ -130,9 +131,47 @@ git ni en ningún otro sitio.
   }
   ```
 
-  La consulta de ejemplo de la plantilla (`__SCHEMA___status`) no dice nada del negocio: cámbiala por las tuyas. Con
-  `queries: []`, `/mcp` no existe. Las tablas `base_…` y su historial `base_migrations` son de la base: no las toques
+  La consulta de ejemplo de la plantilla (`__SCHEMA___status`) no dice nada del negocio: cámbiala por las tuyas. Sin
+  consultas ni operaciones, `/mcp` no existe. Las tablas `base_…` y su historial `base_migrations` son de la base: no las toques
   ni pongas ese prefijo a las tuyas.
+
+- **Una operación para clientes** (reservar, pedir, anular…): en `operations` del mismo `clientDoor`. Escribes **una sola
+  función**, `run`, que hace la operación y devuelve sus condiciones. La base la publica en dos pasos,
+  `__SCHEMA___prepare_<nombre>` y `__SCHEMA___confirm_<nombre>`: al preparar la ejecuta y la deshace, para enseñar al
+  cliente las condiciones exactas; al confirmar la repite, y solo la guarda si siguen siendo las mismas. No escribas tú
+  las propuestas, las repeticiones ni la caducidad.
+
+  ```ts
+  operations: [{
+    name: 'booking', // sin el esquema delante
+    description: 'Prepares a booking for this customer. `slot` comes from __SCHEMA___free_slots.',
+    properties: { slot: { type: 'string', description: 'The slot, as given.' } }, required: ['slot'],
+    run: async ({ db, scope, args, phone }) => {
+      const { rowCount } = await db.query('INSERT INTO bookings (tenant_id, company_id, slot, phone) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+        [scope.tenantId, scope.companyId, args.slot, phone])
+      if (!rowCount) throw new OperationRefused('slot_taken', 'That slot is no longer free: offer another one.')
+      return { terms: `Booking on ${args.slot}.`, result: { slot: args.slot } }
+    },
+  }]
+  ```
+
+  - `terms` lleva **todo** lo que el cliente acepta (qué, cuándo, a nombre de quién, precio), y solo eso. No pongas un id
+    ni la hora de ahora: cambiarían entre los dos pasos y nunca se podría confirmar.
+  - `run` se ejecuta dos veces. No hagas nada fuera de `db`: ni correos ni llamadas a otros servicios. Tampoco `BEGIN` ni
+    `COMMIT`.
+  - Una consulta previa no impide dos reservas en el mismo hueco, porque dos clientes pueden confirmar a la vez. Lo impide un
+    índice único de la tabla o, si no basta (cantidades, horas que se pisan), un cerrojo (`pg_advisory_xact_lock`) por cosa
+    que se reserva antes de mirar. Si son varias, tómalos siempre en el mismo orden.
+  - Si no se puede hacer, `throw new OperationRefused('codigo_en_ingles', 'Qué pasa y qué hacer, en inglés.')`. Cualquier
+    otro error es un fallo del módulo: el cliente no verá el motivo, y en `docker logs` queda dónde falló.
+  - Si pides una fecha, pide también el día de la semana y recházala si no casan: un modelo a veces la calcula mal, y el
+    cliente puede decir que sí sin fijarse.
+  - `phone` es el teléfono verificado, del canal. No declares un argumento para el teléfono. `customer` es la referencia del
+    cliente que ya lo tiene, o `null`.
+  - `destructive: true` si quita o sustituye algo que ya existía.
+
+  Solo se ofrecen a quien llega con el teléfono verificado, como por WhatsApp. **Pruébalas** con el cliente de prueba de
+  `@dvi-base/module/testing/client-door`, que habla por la entrada de verdad (`docs/entrada-de-clientes.md`).
 
 ## 5. El DVI
 
@@ -145,7 +184,7 @@ Ahí se acuerdan requisitos y se registran entregas y evidencias.
   empresa de pruebas real; en local, el doble de Pimia lo emite igual.
 - Leer datos de Pimia desde el backend del módulo (`needs_from_pimia`).
 - El teléfono verificado por Muse. Hoy su conector solo envía la conexión (`app_connection`), así que por Muse las
-  consultas `customer` contestan `{"identified": false}`. Las `anyone` ya funcionan. Las `connection` también, pero por
-  esta entrada todavía no se escribe nada, así que de momento no tienen qué enseñar.
+  consultas `customer` contestan `{"identified": false}` y las operaciones no se ofrecen. Las `anyone` y las `connection`
+  ya funcionan.
 
 Si el dominio lo necesita, se pide a quien mantiene la base.

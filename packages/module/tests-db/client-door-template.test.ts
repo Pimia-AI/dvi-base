@@ -70,12 +70,12 @@ test('el módulo nuevo trae la entrada puesta: sus propias pruebas pasan y migra
   const first = run(['migrate'])
   assert.equal(first.code, 0, first.output)
   assert.deepEqual(first.lines, [
-    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: ['0001_client_keys', '0002_client_key_callers'], already_applied: 0 },
+    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: ['0001_client_keys', '0002_client_key_callers', '0003_client_proposals'], already_applied: 0 },
     { step: 'migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 0 },
   ])
   const again = run(['migrate'])
   assert.deepEqual(again.lines, [
-    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 2 },
+    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 3 },
     { step: 'migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 0 },
   ])
   assert.ok(!again.output.includes(new URL(ownerUrl).password), 'sin la contraseña')

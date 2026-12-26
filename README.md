@@ -4,7 +4,7 @@ Base mínima de un **módulo de Pimia ERP**. Da a cualquier vertical de negocio 
 - el runtime (servidor Node);
 - la sesión contra Pimia ERP, con el token de módulo firmado;
 - la persistencia en PostgreSQL, con migraciones con historial;
-- la entrada de clientes (`POST /mcp`), para que los clientes del negocio pregunten desde su asistente;
+- la entrada de clientes (`POST /mcp`), para que los clientes del negocio pregunten y hagan cosas hablando con un agente;
 - el kit visual;
 - el arranque local con un doble de Pimia;
 - la plantilla de un módulo nuevo.
@@ -68,6 +68,8 @@ Un cliente del negocio pregunta a su asistente (hoy, Muse) y el conector de ese 
 - y `run`, que lee la base acotando por el `scope` que recibe.
 
 Las consultas `customer` necesitan además `customerCandidates`, que dice cómo encontrar los clientes candidatos por teléfono; la comparación exacta la hace la base. Ejemplo y reglas: `template/AGENTS.md` §4.
+
+**Añadir una operación**, algo que el cliente puede hacer, como reservar. Una entrada en `operations`, con una sola función `run` que la hace y devuelve sus condiciones. La base la publica en dos pasos: preparar enseña al cliente las condiciones exactas sin cambiar nada, y confirmar la hace una sola vez, y solo si no han cambiado. Se ofrece a quien llega con el teléfono verificado, como por WhatsApp.
 
 **Crear la clave en el servidor**, una por conector, con el rol propietario, que solo lleva el servicio `migrate`:
 

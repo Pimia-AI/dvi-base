@@ -13,7 +13,8 @@ import { createModuleDeps } from './deps'
 import { json, withModule } from './http'
 import type { RouteDef } from './routes'
 import { BASE_MIGRATIONS } from './base-migrations'
-import { ClientDoorError, createClientDoor, type ClientDoor } from './client-door'
+import { ClientDoorError, createClientDoor, describeFailure, type ClientDoor } from './client-door'
+import { sweepProposals } from './client-operations'
 import { runClientKeyCommand } from './client-keys'
 /**
  * El arranque de un módulo (`node server.cjs`, o `npx tsx src/main.ts` en desarrollo). Extraído de una vertical
@@ -27,10 +28,11 @@ import { runClientKeyCommand } from './client-keys'
  * `node server.cjs seed`: aplica los datos de ejemplo (`SEEDS_DIR`, por defecto `./seeds`, en orden) con el rol
  * propietario. Solo en la compilación de desarrollo: el bundle de producción no lo admite.
  *
- * Con `clientDoor` (consultas para los clientes del negocio, `client-door.ts`), el módulo sirve además `POST /mcp`;
+ * Con `clientDoor` (consultas y operaciones para los clientes del negocio, `client-door.ts`), el módulo sirve además `POST /mcp`;
  * `migrate` aplica antes las migraciones de la base, con su propio historial, y `/readyz` las comprueba; y
  * `node server.cjs client-key create|list|revoke` gestiona sus claves con el rol propietario (`client-keys.ts`). Sin
- * consultas (o con la lista vacía), todo es como si no existiera.
+ * ninguna de las dos (o con las listas vacías), todo es como si no existiera. Con operaciones, el servidor borra cada
+ * hora las propuestas caducadas.
  *
  * Las migraciones están en `MIGRATIONS_DIR` o, por defecto, en `./migrations` (junto a `server.cjs` en la imagen).
  * Fuera de la imagen, fija siempre `HOSTNAME=127.0.0.1`: muchas distribuciones y Docker la exportan con el nombre del
@@ -38,13 +40,14 @@ import { runClientKeyCommand } from './client-keys'
  */
 export interface StartOptions<R extends readonly RouteDef[]> extends ModuleDefinition<R> {
   manifest: Manifest
-  /** Las consultas para los clientes del negocio (`POST /mcp`). */
+  /** Las consultas y operaciones para los clientes del negocio (`POST /mcp`). */
   clientDoor?: ClientDoor
   baseHandlers?: Partial<BaseHandlers>
   onStop?: () => Promise<void>
   env?: Environment
   argv?: readonly string[]
 }
+const SWEEP_EVERY_MS = 60 * 60 * 1000
 export const CANCELLED = 'Configuración del módulo incompleta o no válida. Arranque cancelado.'
 
 const migrationsDir = (env: Environment) => resolve(env.MIGRATIONS_DIR?.trim() || 'migrations')
@@ -52,7 +55,7 @@ const migrationsDir = (env: Environment) => resolve(env.MIGRATIONS_DIR?.trim() |
 export function startModule<const R extends readonly RouteDef[]>(options: StartOptions<R>): Server | undefined {
   const env = options.env ?? process.env
   const [command, ...args] = options.argv ?? process.argv.slice(2)
-  const door = options.clientDoor?.queries?.length ? options.clientDoor : undefined
+  const door = options.clientDoor?.queries?.length || options.clientDoor?.operations?.length ? options.clientDoor : undefined
   if (command === 'migrate') {
     void runMigrateCommand(options.manifest, env, Boolean(door)).then(code => process.exit(code))
     return undefined
@@ -65,6 +68,7 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
     void runSeedCommand(options.manifest, env).then(code => process.exit(code))
     return undefined
   }
+  const doorFailure = (error: unknown, tool: string) => console.error(describeFailure(error, tool))
   const hostname = env.HOSTNAME?.trim() || '127.0.0.1'
   const port = Number(env.PORT?.trim() || 3000)
   let server: Server
@@ -82,7 +86,7 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
     const deps = createModuleDeps(options.manifest, env)
     const session = { GET: (request: Request) => withModule(request, deps, async who => json({ data: who })) }
     // La entrada de clientes: si lo que declara el módulo no cumple, no arranca, y se dice qué falla (no lleva valores de configuración).
-    const clientDoor = door ? createClientDoor(door, { schema: options.manifest.schema, database: modulePool }) : undefined
+    const clientDoor = door ? createClientDoor(door, { schema: options.manifest.schema, database: modulePool, onFailure: doorFailure }) : undefined
     server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, ...options.baseHandlers }, ui, clientDoor })
   } catch (error) {
     if (error instanceof ClientDoorError) console.error(error.message)
@@ -98,11 +102,14 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
     server.off('error', cannotListen)
     console.log(`Módulo ${options.manifest.key} escuchando en ${hostname}:${port}`)
   })
+  // Lo que dijo un cliente no se queda porque el negocio deje de recibir mensajes. Si falla, la próxima hora.
+  const sweep = door?.operations?.length ? setInterval(() => { void sweepProposals(modulePool()).catch(error => doorFailure(error, 'sweep')) }, SWEEP_EVERY_MS).unref() : undefined
 
   let stopping = false
   const stop = () => {
     if (stopping) return
     stopping = true
+    clearInterval(sweep)
     const cerrar = async () => { await closeModulePool().catch(() => {}); await options.onStop?.() }
     server.close(() => { void cerrar().catch(() => {}).finally(() => process.exit(0)) })
     // Dentro del plazo de `docker stop` (10 s): lo que siga abierto a los 8 s se corta, y se sale igual con 0.
