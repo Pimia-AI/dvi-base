@@ -318,7 +318,8 @@ test('si lo que declara el módulo no cumple, el módulo no arranca y dice qué 
 startModule({ manifest: readManifest({ owner: 'dvi-base', key: 'shop', name: 'Tienda', schema: 'shop' }), routes: [], handlers: {},
   clientDoor: { queries: [{ name: 'status', audience: 'anyone', description: 'x', run: async () => ({}) }] } })
 `)
-    const result = spawnSync(process.execPath, ['--import', 'tsx', join(dir, 'main.ts')], { encoding: 'utf8', env: { PATH: process.env.PATH, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: '0',
+    // Con un plazo: si arrancara (que no debe), la prueba falla en vez de quedarse esperando.
+    const result = spawnSync(process.execPath, ['--import', 'tsx', join(dir, 'main.ts')], { encoding: 'utf8', timeout: 15_000, env: { PATH: process.env.PATH, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: '0',
       PIMIA_BASE_URL: 'https://{tenant}.pimia.test.invalid', DATABASE_URL: 'postgresql://fixture:clave-fixture@127.0.0.1:1/shop', MIGRATIONS_DIR: join(import.meta.dirname, 'example', 'migrations') } })
     assert.equal(result.status, 1)
     assert.match(result.stderr, /Entrada de clientes: consulta "status": el nombre empieza por el esquema del módulo y un guion bajo \(shop_…\)/)
@@ -344,7 +345,7 @@ startModule({ manifest: readManifest({ owner: 'dvi-base', key: 'shop', name: 'Ti
         const reply = await call(port, 'POST', '/mcp', { authorization: `Bearer ${KEY}`, ...MUSE }, JSON.stringify(callTool('shop_status')))
         assert.equal(reply.status, 404, door || 'sin clientDoor'); assert.equal(reply.body, '')
       } finally { child.kill('SIGKILL') }
-      const keys = spawnSync(process.execPath, ['--import', 'tsx', join(dir, 'main.ts'), 'client-key', 'list'], { env, encoding: 'utf8' })
+      const keys = spawnSync(process.execPath, ['--import', 'tsx', join(dir, 'main.ts'), 'client-key', 'list'], { env, encoding: 'utf8', timeout: 15_000 })
       assert.equal(keys.status, 1); assert.equal(JSON.parse(keys.stdout).reason, 'no_client_door')
     }
   } finally { rmSync(dir, { recursive: true, force: true }) }
