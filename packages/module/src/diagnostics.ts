@@ -1,6 +1,6 @@
 import pg from 'pg'
 import { json, jsonError } from './http'
-import { checkHistory, readApplied, type Migration } from './migrations'
+import { BASE_HISTORY, checkHistory, readApplied, type AppliedMigration, type Migration } from './migrations'
 import type { Handler } from './server'
 /**
  * `/readyz` y `/api/version`: lo que el DVI y el `HEALTHCHECK` observan. `/readyz` conserva el nombre del de una vertical anterior
@@ -11,25 +11,34 @@ import type { Handler } from './server'
  *
  * `/api/version` dice qué corre: `{module, commit, migrations: [{version, name}]}`, con las migraciones leídas del
  * historial (lo aplicado, no lo que hay en la carpeta). `commit` es `BUILD_REVISION` si es un SHA de 40 cifras.
+ *
+ * Con migraciones de la base (`baseMigrations`, hoy si el módulo tiene entrada de clientes), `/readyz` comprueba
+ * además que su historial (`base_migrations`) empieza exactamente por ellas; las posteriores, de una base más nueva, se
+ * toleran, para poder volver atrás. `/api/version` no las enumera: dice lo mismo que antes y lo lee el DVI.
  */
 export interface DiagnosticsOptions {
   key: string
   schema: string
   migrations: readonly Migration[]
+  /** Las migraciones de la base que necesita esta versión, si las necesita. */
+  baseMigrations?: readonly Migration[]
   /** Se lee en cada petición: un cambio de configuración no exige reconstruir los handlers. */
   databaseUrl: () => string
   commit?: string
 }
 
-async function withHistory<T>(options: DiagnosticsOptions, read: (applied: Awaited<ReturnType<typeof readApplied>>) => T): Promise<T> {
+type Applied = AppliedMigration[] | null
+
+async function withHistory<T>(options: DiagnosticsOptions, read: (applied: Applied, base: Applied) => T, withBase = false): Promise<T> {
   const client = new pg.Client({ connectionString: options.databaseUrl(), connectionTimeoutMillis: 1500, query_timeout: 1500, statement_timeout: 1500, application_name: 'module-readyz' })
   client.on('error', () => {})
   try {
     await client.connect()
     await client.query('BEGIN READ ONLY')
     const applied = await readApplied(client, options.schema)
+    const base = withBase ? await readApplied(client, options.schema, BASE_HISTORY) : null
     await client.query('COMMIT')
-    return read(applied)
+    return read(applied, base)
   } finally {
     await client.end().catch(() => {})
   }
@@ -41,10 +50,15 @@ export function createDiagnostics(options: DiagnosticsOptions): { readyz: { GET:
     readyz: {
       GET: async () => {
         try {
-          await withHistory(options, applied => {
+          await withHistory(options, (applied, base) => {
             if (!applied || applied.length !== options.migrations.length) throw new Error('Migraciones pendientes')
             checkHistory(applied, options.migrations)
-          })
+            const needed = options.baseMigrations
+            if (needed) {
+              if (!base || base.length < needed.length) throw new Error('Migraciones de la base pendientes')
+              checkHistory(base.slice(0, needed.length), needed)
+            }
+          }, Boolean(options.baseMigrations))
           return json({ status: 'ready' })
         } catch {
           return json({ status: 'unavailable' }, 503, { 'Retry-After': '5' })

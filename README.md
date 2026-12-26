@@ -4,13 +4,14 @@ Base mínima de un **módulo de Pimia ERP**. Da a cualquier vertical de negocio 
 - el runtime (servidor Node);
 - la sesión contra Pimia ERP, con el token de módulo firmado;
 - la persistencia en PostgreSQL, con migraciones con historial;
+- la entrada de clientes (`POST /mcp`), para que los clientes del negocio pregunten desde su asistente;
 - el kit visual;
 - el arranque local con un doble de Pimia;
 - la plantilla de un módulo nuevo.
 
 Así, quien construye la vertical (el integrador y su agente) escribe solo el dominio.
 
-Las reglas para quien trabaja aquí están en [`AGENTS.md`](AGENTS.md). El contrato entre el módulo, Pimia ERP y el panel que lo embebe está en [`docs/contrato-embebido.md`](docs/contrato-embebido.md).
+Las reglas para quien trabaja aquí están en [`AGENTS.md`](AGENTS.md). El contrato entre el módulo, Pimia ERP y el panel que lo embebe está en [`docs/contrato-embebido.md`](docs/contrato-embebido.md), y el de la entrada de clientes, en [`docs/entrada-de-clientes.md`](docs/entrada-de-clientes.md).
 
 ## Arranque rápido
 
@@ -35,6 +36,7 @@ Para trabajar en la base: `npm install`, `npm test` (pruebas unitarias), `npm ru
    - `migrations/` y `seeds/`;
    - las pantallas, en `src/ui`;
    - las rutas del servidor, en `src/server`;
+   - las consultas para los clientes del negocio, en `src/server/client-queries.ts`, con una de ejemplo que no dice nada del negocio;
    - un `compose.yaml` para el arranque local;
    - un `AGENTS.md` para el agente que lo construye.
 2. **Construir el dominio** en el módulo: tablas en `migrations/` (nombres `0001_nombre.sql`), rutas y pantallas con el kit. Se prueba en local contra el doble de Pimia (`npm run up` desde la carpeta del módulo).
@@ -54,17 +56,38 @@ Para trabajar en la base: `npm install`, `npm test` (pruebas unitarias), `npm ru
    Cada versión es una imagen fija: un commit, un digest.
 5. **Desplegar por digest** en el servidor del integrador: `deploy/compose.server.yaml` arranca exactamente la imagen `<repositorio>@sha256:…` que le indica el ejecutor de entregas, con la credencial de lectura del registro del propio integrador. El mismo digest en desarrollo, piloto y producción.
 
+## La entrada de clientes
+
+Un cliente del negocio pregunta a su asistente (hoy, Muse) y el conector de ese asistente pasa la pregunta al módulo por `POST /mcp`. La base pone la entrada: comprueba la clave de la empresa, decide quién pregunta y hace cumplir para quién es cada consulta. El módulo solo declara sus consultas. Contrato completo: [`docs/entrada-de-clientes.md`](docs/entrada-de-clientes.md).
+
+**Añadir una consulta.** En `src/server/client-queries.ts` del módulo, una entrada más en `queries`:
+- un nombre que empieza por el esquema del módulo y un guion bajo (`notes_open_requests`);
+- una descripción para el asistente;
+- sus argumentos de texto;
+- para quién es (`audience`): `anyone`, `connection` o `customer`;
+- y `run`, que lee la base acotando por el `scope` que recibe.
+
+Las consultas `customer` necesitan además `customerCandidates`, que dice cómo encontrar los clientes candidatos por teléfono; la comparación exacta la hace la base. Ejemplo y reglas: `template/AGENTS.md` §4.
+
+**Crear la clave en el servidor**, con el rol propietario, dentro del contenedor del módulo:
+
+```sh
+docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key create --tenant <instancia> --company <empresa>
+```
+
+La orden escribe una línea JSON con la clave. Se enseña esa vez y no más: se entrega al conector por un canal seguro, y en la base solo queda su huella. Para retirarla se usan `client-key list`, que da el `id`, y `client-key revoke --id <id>`. Desde ese momento, la entrada contesta `401`. En local es lo mismo, desde la carpeta del módulo arrancado: `docker compose --env-file .dvi/local.env exec module node server.cjs client-key create --tenant demo --company 1`.
+
 ## Qué hay aquí
 
 | Carpeta | Qué hay |
 | --- | --- |
-| `packages/module` | El runtime de un módulo: servidor, sesión contra Pimia ERP, almacén, migraciones, diagnóstico, órdenes `dvi-module` y `new-module` |
+| `packages/module` | El runtime de un módulo: servidor, sesión contra Pimia ERP, almacén, migraciones, entrada de clientes, diagnóstico, órdenes `dvi-module` y `new-module` |
 | `packages/kit` | El kit de interfaz: tokens, componentes y conexión con el panel (contrato embebido) |
 | `packages/pimia-double` | El doble de Pimia ERP para pruebas y desarrollo |
 | `packages/dev-host` | El anfitrión de desarrollo: hace en local el papel del panel de Pimia |
 | `template/` | La plantilla de un módulo nuevo, con su CI y su compose de servidor |
 | `examples/notes` | El módulo de ejemplo (dominio neutro) |
-| `docs/` | El contrato embebido, las gramáticas compartidas con Pimia ERP (`docs/contrato/`) y las evidencias técnicas |
+| `docs/` | El contrato embebido, el de la entrada de clientes, las gramáticas compartidas con Pimia ERP (`docs/contrato/`) y las evidencias técnicas |
 
 ## Licencia
 

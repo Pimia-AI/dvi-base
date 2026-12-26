@@ -1,6 +1,6 @@
 import { createServer, STATUS_CODES, type IncomingMessage, type Server, type ServerOptions, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { MODULE_HEADERS, createRouteTable, type Method, type RouteDef, type RouteParams, type RouteTable } from './routes'
+import { CLIENT_DOOR_ROUTE, MODULE_HEADERS, createRouteTable, type Method, type RouteDef, type RouteParams, type RouteTable } from './routes'
 import { json, jsonError } from './http'
 import { NO_DIAGNOSTICS } from './diagnostics'
 import type { Ui } from './ui'
@@ -13,6 +13,10 @@ import type { Ui } from './ui'
  * cabeceras del módulo y `content-length`. Lo inesperado sale como 503 sin detalles. Lo que Node contestaría o
  * cortaría por su cuenta (falta de `Host`, un `Expect` que no es `100-continue`, CONNECT, lo que no llega a entender)
  * también sale con las cabeceras del módulo.
+ *
+ * Con entrada de clientes (`clientDoor`, el handler de `client-door.ts`), la tabla lleva además `POST /mcp`, y solo a
+ * esa ruta le llegan también las cabeceras del canal (`Channel`, `Contact-…`, `Organization-Address`,
+ * `Accept-Language`). Su handler va el último: el dominio no lo puede sustituir.
  */
 export type Handler = (request: Request, params: RouteParams) => Promise<Response>
 type MethodHandlers<R extends RouteDef> = { [M in R['methods'][number]]: Handler }
@@ -25,6 +29,8 @@ export interface BaseHandlers { healthz: { GET: Handler }; readyz: { GET: Handle
 export const MAX_BODY_BYTES = 64 * 1024
 /** Lo único que el módulo lee de la petición: ni cookies, ni `host`, ni `x-forwarded-*`. */
 const FORWARDED_HEADERS = ['authorization', 'company', 'x-pimia-tenant', 'content-type'] as const
+/** Y, solo en `/mcp`, las del conector que trae al cliente (`docs/entrada-de-clientes.md`). */
+const CLIENT_DOOR_HEADERS = ['channel', 'contact-verification', 'contact-address', 'contact-phone', 'contact-external-id', 'organization-address', 'accept-language'] as const
 /** Del handler no se copian el tamaño ni la conexión (los pone este servidor), ni nunca `X-Powered-By`. */
 const DROPPED_HEADERS = new Set(['content-length', 'transfer-encoding', 'connection', 'keep-alive', 'x-powered-by'])
 const EMPTY = Buffer.alloc(0)
@@ -34,9 +40,10 @@ export const healthz: Handler = async () => json({ status: 'ok' })
 
 type AnyHandlers = Record<string, Partial<Record<Method, Handler>>>
 
-export function createModuleServer<const R extends readonly RouteDef[]>(definition: ModuleDefinition<R>, options: { baseHandlers?: Partial<BaseHandlers>; ui?: Ui } = {}): Server {
-  const table = createRouteTable(definition.routes)
-  const handlers: AnyHandlers = { healthz: { GET: healthz }, ...NO_DIAGNOSTICS, ...options.baseHandlers, ...(definition.handlers as AnyHandlers) }
+export function createModuleServer<const R extends readonly RouteDef[]>(definition: ModuleDefinition<R>, options: { baseHandlers?: Partial<BaseHandlers>; ui?: Ui; clientDoor?: Handler } = {}): Server {
+  const table = createRouteTable(definition.routes, { clientDoor: Boolean(options.clientDoor) })
+  const door: AnyHandlers = options.clientDoor ? { [CLIENT_DOOR_ROUTE.name]: { POST: options.clientDoor } } : {}
+  const handlers: AnyHandlers = { healthz: { GET: healthz }, ...NO_DIAGNOSTICS, ...options.baseHandlers, ...(definition.handlers as AnyHandlers), ...door }
   checkHandlers(table, handlers)
   // Sin el 400 desnudo de Node cuando falta `Host`: lo contesta `serve`.
   const serverOptions: ServerOptions & { requireHostHeader: boolean } = { requireHostHeader: false }
@@ -91,7 +98,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, table: RouteTabl
       body = read
     }
     const headers = new Headers()
-    for (const name of FORWARDED_HEADERS) {
+    for (const name of route.route === CLIENT_DOOR_ROUTE.name ? [...FORWARDED_HEADERS, ...CLIENT_DOOR_HEADERS] : FORWARDED_HEADERS) {
       const value = req.headers[name]
       if (typeof value === 'string') headers.set(name, value)
     }

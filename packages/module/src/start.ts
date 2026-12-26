@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import pg from 'pg'
 import { databaseUrl, readModuleConfig, type Environment } from './config'
 import { createModuleServer, type BaseHandlers, type ModuleDefinition } from './server'
-import { closeModulePool, configureStore } from './store'
+import { closeModulePool, configureStore, modulePool } from './store'
 import { createDiagnostics } from './diagnostics'
 import { MigrationError, readMigrations, migrate, type Migration } from './migrations'
 import type { Manifest } from './manifest'
@@ -12,6 +12,9 @@ import { loadUi, readHostOrigins } from './ui'
 import { createModuleDeps } from './deps'
 import { json, withModule } from './http'
 import type { RouteDef } from './routes'
+import { BASE_MIGRATIONS } from './base-migrations'
+import { ClientDoorError, createClientDoor, type ClientDoor } from './client-door'
+import { runClientKeyCommand } from './client-keys'
 /**
  * El arranque de un módulo (`node server.cjs`, o `npx tsx src/main.ts` en desarrollo). Extraído de una vertical
  * anterior en producción. Valida su configuración y sus migraciones, y nada más; si falla, un mensaje
@@ -24,12 +27,19 @@ import type { RouteDef } from './routes'
  * `node server.cjs seed`: aplica los datos de ejemplo (`SEEDS_DIR`, por defecto `./seeds`, en orden) con el rol
  * propietario. Solo en la compilación de desarrollo: el bundle de producción no lo admite.
  *
+ * Con `clientDoor` (consultas para los clientes del negocio, `client-door.ts`), el módulo sirve además `POST /mcp`;
+ * `migrate` aplica antes las migraciones de la base, con su propio historial, y `/readyz` las comprueba; y
+ * `node server.cjs client-key create|list|revoke` gestiona sus claves con el rol propietario (`client-keys.ts`). Sin
+ * consultas (o con la lista vacía), todo es como si no existiera.
+ *
  * Las migraciones están en `MIGRATIONS_DIR` o, por defecto, en `./migrations` (junto a `server.cjs` en la imagen).
  * Fuera de la imagen, fija siempre `HOSTNAME=127.0.0.1`: muchas distribuciones y Docker la exportan con el nombre del
  * equipo, y con un nombre heredado el módulo escucha donde resuelva ese nombre.
  */
 export interface StartOptions<R extends readonly RouteDef[]> extends ModuleDefinition<R> {
   manifest: Manifest
+  /** Las consultas para los clientes del negocio (`POST /mcp`). */
+  clientDoor?: ClientDoor
   baseHandlers?: Partial<BaseHandlers>
   onStop?: () => Promise<void>
   env?: Environment
@@ -41,9 +51,14 @@ const migrationsDir = (env: Environment) => resolve(env.MIGRATIONS_DIR?.trim() |
 
 export function startModule<const R extends readonly RouteDef[]>(options: StartOptions<R>): Server | undefined {
   const env = options.env ?? process.env
-  const command = (options.argv ?? process.argv.slice(2))[0]
+  const [command, ...args] = options.argv ?? process.argv.slice(2)
+  const door = options.clientDoor?.queries?.length ? options.clientDoor : undefined
   if (command === 'migrate') {
-    void runMigrateCommand(options.manifest, env).then(code => process.exit(code))
+    void runMigrateCommand(options.manifest, env, Boolean(door)).then(code => process.exit(code))
+    return undefined
+  }
+  if (command === 'client-key') {
+    void runClientKeyCommand(options.manifest, env, Boolean(door), args).then(code => process.exit(code))
     return undefined
   }
   if (command === 'seed') {
@@ -59,15 +74,18 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT')
     const migrations = readMigrations(migrationsDir(env))
     configureStore(options.manifest.schema, env)
-    const diagnostics = createDiagnostics({ key: options.manifest.key, schema: options.manifest.schema, migrations, databaseUrl: () => databaseUrl(env), commit: env.BUILD_REVISION?.trim() })
+    const diagnostics = createDiagnostics({ key: options.manifest.key, schema: options.manifest.schema, migrations, baseMigrations: door ? BASE_MIGRATIONS : undefined, databaseUrl: () => databaseUrl(env), commit: env.BUILD_REVISION?.trim() })
     // Con pantallas en `module.json`, la interfaz construida (`UI_DIR`, por defecto `./ui`) y quién puede embeberla.
     const ui = options.manifest.ui ? loadUi(resolve(env.UI_DIR?.trim() || 'ui'), options.manifest, readHostOrigins(env.PIMIA_HOST_ORIGINS)) : undefined
     // `/api/session`: quién llama según su token de módulo (persona, empresa, instancia, permisos y quién lo pidió).
     // Lo usan el diagnóstico y la suite de contrato; no dice nada que el token no diga ya.
     const deps = createModuleDeps(options.manifest, env)
     const session = { GET: (request: Request) => withModule(request, deps, async who => json({ data: who })) }
-    server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, ...options.baseHandlers }, ui })
-  } catch {
+    // La entrada de clientes: si lo que declara el módulo no cumple, no arranca, y se dice qué falla (no lleva valores de configuración).
+    const clientDoor = door ? createClientDoor(door, { schema: options.manifest.schema, database: modulePool }) : undefined
+    server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, ...options.baseHandlers }, ui, clientDoor })
+  } catch (error) {
+    if (error instanceof ClientDoorError) console.error(error.message)
     console.error(CANCELLED)
     process.exit(1)
   }
@@ -98,9 +116,10 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
   return server
 }
 
-/** `migrate`: una línea JSON con el resultado. Nunca escribe una dirección de base. */
-async function runMigrateCommand(manifest: Manifest, env: Environment): Promise<number> {
+/** `migrate`: una línea JSON con el resultado (con entrada de clientes, antes otra con las de la base). Nunca escribe una dirección de base. */
+async function runMigrateCommand(manifest: Manifest, env: Environment, door: boolean): Promise<number> {
   const line = (data: Record<string, unknown>) => console.log(JSON.stringify({ step: 'migrations', ...data }))
+  const names = (applied: { version: number; name: string }[]) => applied.map(m => `${String(m.version).padStart(4, '0')}_${m.name}`)
   let migrations: Migration[], ownerUrl: string, runtimeRole: string
   try {
     migrations = readMigrations(migrationsDir(env))
@@ -117,11 +136,12 @@ async function runMigrateCommand(manifest: Manifest, env: Environment): Promise<
     return 1
   }
   try {
-    const result = await migrate({ ownerUrl, runtimeRole, schema: manifest.schema, migrations })
-    line({ status: 'ok', schema: manifest.schema, applied: result.applied.map(m => `${String(m.version).padStart(4, '0')}_${m.name}`), already_applied: result.alreadyApplied })
+    const result = await migrate({ ownerUrl, runtimeRole, schema: manifest.schema, migrations, baseMigrations: door ? BASE_MIGRATIONS : undefined })
+    if (result.base) line({ step: 'base_migrations', status: 'ok', schema: manifest.schema, applied: names(result.base.applied), already_applied: result.base.alreadyApplied })
+    line({ status: 'ok', schema: manifest.schema, applied: names(result.applied), already_applied: result.alreadyApplied })
     return 0
   } catch (error) {
-    if (error instanceof MigrationError) line({ status: 'error', reason: error.reason, version: error.version ?? null, message: error.message })
+    if (error instanceof MigrationError) line({ ...(error.history === 'base' ? { step: 'base_migrations' } : {}), status: 'error', reason: error.reason, version: error.version ?? null, message: error.message })
     else line({ status: 'error', reason: 'database', message: 'No se pudo conectar con la base o aplicar las migraciones' })
     return 1
   }

@@ -19,6 +19,8 @@ export const BASE_ROUTES = [
   { name: 'version', path: '/api/version', methods: ['GET'] },
   { name: 'session', path: '/api/session', methods: ['GET'] },
 ] as const satisfies readonly RouteDef[]
+/** La entrada de clientes (`client-door.ts`): una ruta de la base que solo existe si el módulo declara consultas para clientes. */
+export const CLIENT_DOOR_ROUTE = { name: 'clientDoor', path: '/mcp', methods: ['POST'] } as const satisfies RouteDef
 
 /** Los segmentos variables ya decodificados. */
 export type RouteParams = Readonly<Record<string, string>>
@@ -45,9 +47,9 @@ const FIXED = /^[a-z0-9][a-z0-9-]*$/
 const PARAM = /^:[a-zA-Z][a-zA-Z0-9]*$/
 const NAME = /^[a-z][a-zA-Z0-9]*$/
 
-/** Comprueba la tabla del dominio y la une a la de la base. Una tabla mal formada no arranca. */
-export function createRouteTable(domainRoutes: readonly RouteDef[]): RouteTable {
-  const routes: readonly RouteDef[] = [...BASE_ROUTES, ...domainRoutes]
+/** Comprueba la tabla del dominio y la une a la de la base (con `/mcp` si hay entrada de clientes). Una tabla mal formada no arranca. */
+export function createRouteTable(domainRoutes: readonly RouteDef[], options: { clientDoor?: boolean } = {}): RouteTable {
+  const routes: readonly RouteDef[] = [...BASE_ROUTES, ...(options.clientDoor ? [CLIENT_DOOR_ROUTE] : []), ...domainRoutes]
   const names = new Set<string>(), paths = new Set<string>()
   for (const route of routes) {
     const where = `Ruta ${JSON.stringify(route.name)}`

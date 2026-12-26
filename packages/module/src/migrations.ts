@@ -15,13 +15,28 @@ import pg from 'pg'
  * - Un cerrojo consultivo por esquema: dos procesos que migran a la vez no aplican nada dos veces.
  * - Lo aplica el rol propietario. Al terminar, el rol de ejecución recibe `USAGE` en el esquema, `SELECT, INSERT,
  *   UPDATE` en sus tablas y solo `SELECT` en el historial. Nunca `DELETE` ni DDL.
+ *
+ * Las tablas propias de la base (`base_…`, en el mismo esquema) llevan **su propio historial**, `base_migrations`, con
+ * la misma forma, y así las del módulo se siguen numerando desde `0001`. Solo se aplican si quien migra las pasa
+ * (`baseMigrations`; hoy, cuando el módulo tiene entrada de clientes), con el mismo cerrojo y antes que las del módulo.
+ * Las escribe quien mantiene la base y son siempre aditivas: una versión anterior tolera las que no conoce, para poder
+ * volver atrás. Con ellas, el rol de ejecución solo lee las tablas `base_…`: se le quitan `INSERT` y `UPDATE`, y además
+ * llevan seguridad por filas con solo política de lectura, que sigue valiendo si un migrador anterior se los devuelve.
  */
 export interface Migration { version: number; name: string; file: string; sql: string; checksum: string }
 export interface AppliedMigration { version: number; name: string; checksum: string }
-export interface MigrateResult { applied: { version: number; name: string; ms: number }[]; alreadyApplied: number }
+export interface HistoryResult { applied: { version: number; name: string; ms: number }[]; alreadyApplied: number }
+/** Lo aplicado en el historial del módulo y, si se pasaron, en el de la base (`base`). */
+export interface MigrateResult extends HistoryResult { base?: HistoryResult }
 export class MigrationError extends Error {
-  constructor(readonly reason: 'directory' | 'name' | 'order' | 'transaction' | 'syntax' | 'checksum' | 'unknown' | 'failed', message: string, readonly version?: number) { super(message) }
+  constructor(readonly reason: 'directory' | 'name' | 'order' | 'transaction' | 'syntax' | 'checksum' | 'unknown' | 'failed', message: string, readonly version?: number,
+    /** De qué historial es la migración: el del módulo o el de la base. */
+    readonly history: 'module' | 'base' = 'module') { super(message) }
 }
+/** El historial de las tablas propias de la base, aparte del del módulo (`migrations`). */
+export const BASE_HISTORY = 'base_migrations'
+/** Las dos tablas de historial: nombres fijos, nunca datos de fuera. */
+type HistoryTable = 'migrations' | typeof BASE_HISTORY
 
 const FILE_NAME = /^(\d{4})_([a-z0-9][a-z0-9_-]{0,62})\.sql$/
 
@@ -159,11 +174,12 @@ export function readMigrations(dir: string): Migration[] {
 
 const ident = (client: pg.ClientBase, name: string) => client.escapeIdentifier(name)
 
-/** El historial tal cual, en orden. `null` si el esquema o la tabla aún no existen. */
-export async function readApplied(client: pg.ClientBase, schema: string): Promise<AppliedMigration[] | null> {
-  const exists = await client.query<{ table_ref: string | null }>('SELECT to_regclass($1) AS table_ref', [`${ident(client, schema)}.migrations`])
+/** El historial tal cual, en orden: el del módulo o, con `BASE_HISTORY`, el de la base. `null` si el esquema o la tabla aún no existen. */
+export async function readApplied(client: pg.ClientBase, schema: string, table: HistoryTable = 'migrations'): Promise<AppliedMigration[] | null> {
+  const qualified = `${ident(client, schema)}.${table}`
+  const exists = await client.query<{ table_ref: string | null }>('SELECT to_regclass($1) AS table_ref', [qualified])
   if (!exists.rows[0].table_ref) return null
-  const { rows } = await client.query<AppliedMigration>(`SELECT version, name, checksum FROM ${ident(client, schema)}.migrations ORDER BY version`)
+  const { rows } = await client.query<AppliedMigration>(`SELECT version, name, checksum FROM ${qualified} ORDER BY version`)
   return rows
 }
 
@@ -187,6 +203,8 @@ export interface MigrateOptions {
   runtimeRole: string
   schema: string
   migrations: readonly Migration[]
+  /** Las migraciones de la base (`BASE_MIGRATIONS`), con su propio historial. Sin ellas, la base no toca nada suyo. */
+  baseMigrations?: readonly Migration[]
 }
 
 export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
@@ -197,56 +215,88 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [`dvi-base:migrations:${options.schema}`])
     await client.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`)
-    await client.query(`CREATE TABLE IF NOT EXISTS ${schema}.migrations (
-      version integer PRIMARY KEY CHECK (version > 0),
-      name text NOT NULL CHECK (length(name) BETWEEN 1 AND 63),
-      checksum text NOT NULL CHECK (checksum ~ '^[0-9a-f]{64}$'),
-      applied_at timestamptz NOT NULL DEFAULT now(),
-      duration_ms integer NOT NULL CHECK (duration_ms >= 0))`)
-    const applied = (await readApplied(client, options.schema)) ?? []
-    checkHistory(applied, options.migrations)
-    const result: MigrateResult = { applied: [], alreadyApplied: applied.length }
-    // Otra vez aquí: `migrate` puede recibir migraciones que no pasaron por `readMigrations`.
-    for (const migration of options.migrations.slice(applied.length)) checkMigrationSql(migration.file, migration.version, migration.sql)
-    for (const migration of options.migrations.slice(applied.length)) {
-      const start = Date.now()
-      let transaction = ''
-      try {
-        await client.query('BEGIN')
-        await client.query(`SET LOCAL search_path TO ${schema}`)
-        // Las cadenas, como las lee el análisis de sentencias: `\` solo escapa en `E'…'`.
-        await client.query('SET LOCAL standard_conforming_strings = on')
-        transaction = String((await client.query<{ id: string }>('SELECT txid_current()::text AS id')).rows[0].id)
-        // Una sentencia por petición, con el protocolo extendido: PostgreSQL rechaza un trozo que lleve dos órdenes.
-        for (const statement of splitStatements(migration.sql)) await client.query(extended(statement.text))
-        // Si la migración cerró la transacción por su cuenta (algo que el filtro no vio), lo hecho ya no se puede deshacer.
-        const still = (await client.query<{ id: string | null }>('SELECT txid_current_if_assigned()::text AS id')).rows[0].id
-        if (still !== transaction) throw new MigrationError('failed', `La migración ${migration.file} cerró la transacción del migrador: puede haber quedado aplicada en parte y no está en el historial. Revisa la base a mano`, migration.version)
-        const ms = Date.now() - start
-        await client.query(`INSERT INTO ${schema}.migrations(version, name, checksum, duration_ms) VALUES ($1, $2, $3, $4)`, [migration.version, migration.name, migration.checksum, ms])
-        await client.query('COMMIT')
-        result.applied.push({ version: migration.version, name: migration.name, ms })
-      } catch (error) {
-        if (error instanceof MigrationError) { await client.query('ROLLBACK').catch(() => {}); throw error }
-        // Solo se dice «se deshizo» si la transacción del migrador seguía abierta (abortada) al fallar.
-        const intact = transaction !== '' && await client.query('SELECT 1').then(() => false, () => true)
-        await client.query('ROLLBACK').catch(() => {})
-        const detail = error instanceof Error ? error.message : 'error desconocido'
-        throw new MigrationError('failed', intact
-          ? `La migración ${migration.file} falló y se deshizo: ${detail}`
-          : `La migración ${migration.file} falló fuera de la transacción del migrador: puede haber quedado aplicada en parte y no está en el historial. Revisa la base a mano: ${detail}`, migration.version)
+    let base: HistoryResult | undefined
+    if (options.baseMigrations) {
+      try { base = await applyHistory(client, options.schema, BASE_HISTORY, options.baseMigrations, true) } catch (error) {
+        if (error instanceof MigrationError) throw new MigrationError(error.reason, `Migraciones de la base: ${error.message}`, error.version, 'base')
+        throw error
       }
     }
+    const result: MigrateResult = await applyHistory(client, options.schema, 'migrations', options.migrations, false)
+    if (base) result.base = base
     const role = ident(client, options.runtimeRole)
     await client.query('BEGIN')
     await client.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
     await client.query(`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA ${schema} TO ${role}`)
     await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role}`)
     await client.query(`REVOKE INSERT, UPDATE ON ${schema}.migrations FROM ${role}`)
+    if (options.baseMigrations) {
+      // Las tablas de la base (su historial y las que creen sus migraciones): el rol de ejecución solo las lee.
+      const { rows } = await client.query<{ name: string }>(`SELECT tablename AS name FROM pg_tables WHERE schemaname = $1 AND tablename LIKE 'base\\_%' ORDER BY 1`, [options.schema])
+      for (const table of rows) await client.query(`REVOKE INSERT, UPDATE ON ${schema}.${ident(client, table.name)} FROM ${role}`)
+    }
     await client.query('COMMIT')
     return result
   } finally {
     await client.query('SELECT pg_advisory_unlock_all()').catch(() => {})
     await client.end().catch(() => {})
   }
+}
+
+/**
+ * Aplica lo pendiente de un historial (`migrations` o `base_migrations`), cada migración en su transacción. Con
+ * `newerAllowed` (el de la base), lo aplicado puede llevar al final migraciones que esta versión no conoce, las de una
+ * base más nueva: se dejan como están.
+ */
+async function applyHistory(client: pg.Client, schemaName: string, table: HistoryTable, migrations: readonly Migration[], newerAllowed: boolean): Promise<HistoryResult> {
+  const schema = ident(client, schemaName), history = `${schema}.${table}`
+  await client.query(`CREATE TABLE IF NOT EXISTS ${history} (
+      version integer PRIMARY KEY CHECK (version > 0),
+      name text NOT NULL CHECK (length(name) BETWEEN 1 AND 63),
+      checksum text NOT NULL CHECK (checksum ~ '^[0-9a-f]{64}$'),
+      applied_at timestamptz NOT NULL DEFAULT now(),
+      duration_ms integer NOT NULL CHECK (duration_ms >= 0))`)
+  if (table === BASE_HISTORY) {
+    // Como las tablas de la base: solo política de lectura, para que el rol de ejecución no la escriba aunque un migrador
+    // anterior (que concede INSERT y UPDATE en todo el esquema) vuelva a pasar. El propietario no está sujeto a ella.
+    await client.query(`ALTER TABLE ${history} ENABLE ROW LEVEL SECURITY`)
+    const policy = await client.query('SELECT 1 FROM pg_policies WHERE schemaname = $1 AND tablename = $2', [schemaName, table])
+    if (!policy.rowCount) await client.query(`CREATE POLICY base_migrations_read ON ${history} FOR SELECT USING (true)`)
+  }
+  const applied = (await readApplied(client, schemaName, table)) ?? []
+  checkHistory(newerAllowed ? applied.slice(0, migrations.length) : applied, migrations)
+  const result: HistoryResult = { applied: [], alreadyApplied: applied.length }
+  const pending = migrations.slice(applied.length)
+  // Otra vez aquí: `migrate` puede recibir migraciones que no pasaron por `readMigrations`.
+  for (const migration of pending) checkMigrationSql(migration.file, migration.version, migration.sql)
+  for (const migration of pending) {
+    const start = Date.now()
+    let transaction = ''
+    try {
+      await client.query('BEGIN')
+      await client.query(`SET LOCAL search_path TO ${schema}`)
+      // Las cadenas, como las lee el análisis de sentencias: `\` solo escapa en `E'…'`.
+      await client.query('SET LOCAL standard_conforming_strings = on')
+      transaction = String((await client.query<{ id: string }>('SELECT txid_current()::text AS id')).rows[0].id)
+      // Una sentencia por petición, con el protocolo extendido: PostgreSQL rechaza un trozo que lleve dos órdenes.
+      for (const statement of splitStatements(migration.sql)) await client.query(extended(statement.text))
+      // Si la migración cerró la transacción por su cuenta (algo que el filtro no vio), lo hecho ya no se puede deshacer.
+      const still = (await client.query<{ id: string | null }>('SELECT txid_current_if_assigned()::text AS id')).rows[0].id
+      if (still !== transaction) throw new MigrationError('failed', `La migración ${migration.file} cerró la transacción del migrador: puede haber quedado aplicada en parte y no está en el historial. Revisa la base a mano`, migration.version)
+      const ms = Date.now() - start
+      await client.query(`INSERT INTO ${history}(version, name, checksum, duration_ms) VALUES ($1, $2, $3, $4)`, [migration.version, migration.name, migration.checksum, ms])
+      await client.query('COMMIT')
+      result.applied.push({ version: migration.version, name: migration.name, ms })
+    } catch (error) {
+      if (error instanceof MigrationError) { await client.query('ROLLBACK').catch(() => {}); throw error }
+      // Solo se dice «se deshizo» si la transacción del migrador seguía abierta (abortada) al fallar.
+      const intact = transaction !== '' && await client.query('SELECT 1').then(() => false, () => true)
+      await client.query('ROLLBACK').catch(() => {})
+      const detail = error instanceof Error ? error.message : 'error desconocido'
+      throw new MigrationError('failed', intact
+        ? `La migración ${migration.file} falló y se deshizo: ${detail}`
+        : `La migración ${migration.file} falló fuera de la transacción del migrador: puede haber quedado aplicada en parte y no está en el historial. Revisa la base a mano: ${detail}`, migration.version)
+    }
+  }
+  return result
 }

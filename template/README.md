@@ -67,6 +67,19 @@ errores que el taller no avisa: `ficheros` es **un** patrón entre comillas (`fi
 con nada y la entrada no lista ningún documento), y `excluir` lleva nombres exactos (un patrón no excluye nada). Lo demás de `.dvi/` es local y git lo ignora: ahí guarda
 `npm run up` las contraseñas de `.dvi/local.env`.
 
+## La clave de la entrada de clientes, en el servidor
+
+Si el módulo declara consultas para clientes (`src/server/client-queries.ts`), sirve `POST /mcp`, que necesita una
+clave por empresa. La crea el operador del servidor, con el rol propietario, dentro del contenedor del módulo:
+
+```sh
+docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key create --tenant <instancia> --company <empresa>
+```
+
+La línea JSON trae la clave (`key`): se enseña esa vez y no más. Se entrega al conector por un canal seguro. Para
+retirarla, `client-key list` (da el `id`) y `client-key revoke --id <id>`. `migrate` crea antes las tablas de la base
+(`base_migrations`, `base_client_keys`), con su propio historial.
+
 ## Licencia de tu módulo
 
 El código que escribas para este módulo es tuyo y lo licencias como quieras: pon tu propio `LICENSE` en la raíz del repositorio de la vertical (el campo `license` de `package.json` apunta a él). Las partes que procedan de dvi-base (los paquetes `@dvi-base/*` y lo que copies de la base) siguen bajo la Licencia del Ecosistema Pimia (cláusula 4).

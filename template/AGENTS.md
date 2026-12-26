@@ -1,8 +1,9 @@
 # Reglas para el agente que trabaja en el módulo «__NAME__»
 
 Este módulo es una vertical sobre **Pimia ERP**, hecha con **dvi-base**. Pimia ERP da la identidad, la sesión, la
-empresa y los permisos; la base da el servidor, la sesión contra Pimia, la base de datos, las migraciones, el kit de
-interfaz y el arranque local. **Tú escribes solo el dominio**: sus tablas, sus rutas y sus pantallas.
+empresa y los permisos; la base da el servidor, la sesión contra Pimia, la base de datos, las migraciones, la entrada
+de clientes, el kit de interfaz y el arranque local. **Tú escribes solo el dominio**: sus tablas, sus rutas, sus
+pantallas y lo que pueden preguntar sus clientes.
 
 ## 1. Qué es tuyo y qué no tocas
 
@@ -12,6 +13,7 @@ interfaz y el arranque local. **Tú escribes solo el dominio**: sus tablas, sus 
 | `migrations/0001_nombre.sql`… | tuyo | Las tablas del dominio, en orden y sin huecos. Una migración aplicada **no se edita nunca**: se añade otra |
 | `seeds/0001_nombre.sql`… | tuyo | Datos de ejemplo para el arranque local (instancia `demo`, empresas 1, 2 y 3 del doble). Nunca llegan a producción |
 | `src/server/api.ts` y lo que importe | tuyo | La tabla de rutas (`/api/…`) y sus handlers |
+| `src/server/client-queries.ts` | tuyo | Lo que los clientes del negocio pueden preguntar desde su asistente (`POST /mcp`, §4) |
 | `src/ui/` | tuyo | Las pantallas, en `/app/…`, hechas con `@dvi-base/kit` |
 | `tests/` | tuyo | Las pruebas del dominio |
 | `.dvi/documentos.yml` | tuyo | Qué documentos de la vertical lee el taller. Trae un ejemplo válido; su forma, en sus comentarios |
@@ -31,6 +33,19 @@ Desde esta carpeta (solo hacen falta Node 24 y Docker; sin preguntas y con una l
 | `npm test` | Las pruebas de `tests/` |
 
 Solo un módulo arrancado a la vez: todos usan los puertos 7160 a 7163.
+
+Las claves de la entrada de clientes las gestiona el operador, con el rol propietario, dentro del contenedor del
+módulo (en local, con `npm run up` en marcha y desde esta carpeta):
+
+| Orden | Qué hace |
+| --- | --- |
+| `docker compose --env-file .dvi/local.env exec module node server.cjs client-key create --tenant demo --company 1` | Una clave para esa empresa. Sale una vez en la línea JSON (`key`); en la base solo queda su huella |
+| `… client-key list` | Las claves que hay: `id`, instancia, empresa y alta (nunca la clave) |
+| `… client-key revoke --id <id>` | La retira: desde ese momento, `401` |
+
+En el servidor es lo mismo con `docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key …`.
+La clave se entrega a quien configura el conector, por un canal seguro, y no se guarda en
+git ni en ningún otro sitio.
 
 ## 3. Reglas del dominio (las comprueba la base o las pruebas)
 
@@ -63,6 +78,55 @@ Solo un módulo arrancado a la vez: todos usan los puertos 7160 a 7163.
   `handlers` con el mismo nombre y un método por cada uno declarado. Si falta o sobra uno, el módulo no arranca.
 - **Una pantalla:** en `module.json` (`ui.screens`, ruta bajo `/app/`) y en `src/ui/screens.tsx`, con el kit. El
   anfitrión la pone en el menú.
+- **Una consulta para clientes:** en `queries` de `src/server/client-queries.ts`. Un cliente pregunta a su asistente
+  (hoy, Muse) y el conector de ese asistente la pasa a `POST /mcp`. La base comprueba la clave de la empresa, decide quién
+  pregunta y hace cumplir para quién es cada consulta. Contrato completo: `docs/entrada-de-clientes.md` de dvi-base.
+
+  Cada consulta lleva:
+  - `name`: empieza por el esquema del módulo y `_` (`__SCHEMA___…`). Si no, el módulo no arranca.
+  - `description`: la lee el asistente para decidir cuándo usarla. Va en inglés, como lo demás que lee el modelo.
+  - `properties`: sus argumentos, solo de texto (`{ type: 'string', description, maxLength? }`), y `required`.
+  - `audience`: para quién es. La base lo hace cumplir antes de ejecutarla:
+    - `anyone`: lo que no es personal. Recibe `{ db, scope, args }` y nada de quien pregunta.
+    - `connection`: lo que haya hecho esa conexión. Recibe además `connection`, la referencia opaca de la conexión,
+      y nunca la del cliente. La conexión llega con `app_connection` y también con un teléfono verificado.
+    - `customer`: lo que el negocio tenía apuntado de ese cliente. Recibe además `customer`, la referencia del cliente
+      identificado, y nunca la de la conexión.
+  - `run`: lee y devuelve un objeto JSON, de 64 KB como mucho. Corre en una transacción de solo lectura y **filtra
+    siempre por `scope.tenantId` y `scope.companyId`**: el ámbito es el de la clave.
+
+  Si falta la identidad que pide la consulta, la base contesta `{"identified": false}` sin ejecutarla.
+
+  **Cuidado con `anyone` y `connection`: también reciben `db`, y ahí quien pregunta es cualquiera.** Si olvidas el
+  filtro de empresa, o buscas por un nombre o un teléfono que llegan en los argumentos, enseñarás datos de otros. Una
+  `connection` solo enseña lo que haya hecho esa conexión, filtrado por su referencia; lo que el negocio tiene apuntado
+  de un cliente solo va en una `customer`, con la referencia que da la base.
+
+  Las consultas `customer` necesitan `customerCandidates`, que devuelve los clientes que podrían tener ese teléfono,
+  con su referencia y el teléfono tal como lo apuntó el negocio. La base compara el número entero, con su prefijo, y
+  exige un solo cliente. Un teléfono guardado sin prefijo internacional no identifica a nadie.
+
+  Un nombre, un teléfono o un código que lleguen en los argumentos nunca identifican a nadie: no declares argumentos
+  para eso. Una consulta `anyone` no devuelve nada personal.
+
+  ```ts
+  export const clientDoor: ClientDoor = {
+    queries: [
+      { name: `${manifest.schema}_my_orders`, audience: 'customer', description: 'The orders the business has on record for this customer.',
+        run: async ({ db, scope, customer }) => ({ orders: (await db.query(
+          'SELECT number, status FROM orders WHERE tenant_id = $1 AND company_id = $2 AND customer_ref = $3 ORDER BY number DESC LIMIT 20',
+          [scope.tenantId, scope.companyId, customer])).rows }) },
+    ],
+    // Acotar por las últimas cifras; la comparación exacta la hace la base.
+    customerCandidates: async ({ db, scope, lastDigits }) => (await db.query(
+      "SELECT ref, phone FROM customers WHERE tenant_id = $1 AND company_id = $2 AND regexp_replace(phone, '[^0-9]', '', 'g') LIKE '%' || $3",
+      [scope.tenantId, scope.companyId, lastDigits])).rows,
+  }
+  ```
+
+  La consulta de ejemplo de la plantilla (`__SCHEMA___status`) no dice nada del negocio: cámbiala por las tuyas. Con
+  `queries: []`, `/mcp` no existe. Las tablas `base_…` y su historial `base_migrations` son de la base: no las toques
+  ni pongas ese prefijo a las tuyas.
 
 ## 5. El DVI
 
@@ -71,7 +135,11 @@ Ahí se acuerdan requisitos y se registran entregas y evidencias.
 
 ## 6. Lo que la base todavía no da
 
-El emisor real del token de módulo en Pimia ERP (hasta entonces no se embebe en producción ni se prueba contra una
-empresa de pruebas real: en local, el doble de Pimia lo emite igual); leer datos de Pimia desde el backend del módulo
-(`needs_from_pimia`). Si el dominio lo necesita, se
-pide a quien mantiene la base.
+- El emisor real del token de módulo en Pimia ERP. Hasta entonces no se embebe en producción ni se prueba contra una
+  empresa de pruebas real; en local, el doble de Pimia lo emite igual.
+- Leer datos de Pimia desde el backend del módulo (`needs_from_pimia`).
+- El teléfono verificado por Muse. Hoy su conector solo envía la conexión (`app_connection`), así que por Muse las
+  consultas `customer` contestan `{"identified": false}`. Las `anyone` ya funcionan. Las `connection` también, pero por
+  esta entrada todavía no se escribe nada, así que de momento no tienen qué enseñar.
+
+Si el dominio lo necesita, se pide a quien mantiene la base.
