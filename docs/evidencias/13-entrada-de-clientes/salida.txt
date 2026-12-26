@@ -1,0 +1,290 @@
+Entrada de clientes (POST /mcp) · salidas del 26/12/2026 · commit 4b7798d, sobre main 42f0dd5
+Node v26.8.1, npm 11.19.0, PostgreSQL 17 efímero en Docker (lo levanta with-postgres.ts). Se quitan solo los avisos DEP0205 de tsx.
+
+================================================================ npm run typecheck   (salida 0)
+
+> typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+================================================================ npm test   (salida 0)
+
+> test
+> node --import tsx --test "tests/**/*.test.ts" "packages/*/tests/**/*.test.ts" "packages/*/tests/**/*.test.tsx" "examples/*/tests/**/*.test.ts"
+
+✔ la configuración: el módulo, dónde corre, la instancia y las personas, sin ningún token (18.720292ms)
+✔ /dev/session: un token nuevo en cada petición, para esa persona y esa empresa; si no puede tenerlo, 403 (24.599333ms)
+✔ solo embebe al módulo (frame-src) y a él no lo embebe nadie; la cáscara en / y en /m/… (35.991583ms)
+✔ respuesta a tiempo: a la ventana que la pidió, a su origen y con el id de la petición (1.405708ms)
+✔ respuesta tardía tras cambiar de persona o empresa: no se entrega a nadie (0.2465ms)
+✔ si el servidor del anfitrión falla, no se entrega nada y el error sube (0.296584ms)
+✔ cada petición lleva el token, la empresa y la instancia, sin cookies; el cuerpo, en JSON (9.875875ms)
+✔ un 401 pide sesión nueva una vez y repite una vez; si vuelve a fallar, error y aviso al anfitrión (0.569166ms)
+✔ los errores del módulo salen con su código y sus errores por campo; los que bloquean se avisan (3.882875ms)
+✔ el botón primario es la acción negra; ocupado, deshabilitado y con aria-busy (24.312584ms)
+✔ la cabecera: un h1, la descripción y las acciones (0.827042ms)
+✔ un campo une etiqueta, ayuda y error con su control (2.183333ms)
+✔ opciones, pestañas y estado: radios con nombre, tablist con aria-selected y estado con texto (2.381458ms)
+✔ la tabla: cabeceras con scope, filas, y el vacío cuando no hay filas (2.0165ms)
+✔ cada error del módulo dice qué pasa y qué hacer, con su código a la vista (2.097792ms)
+✔ ningún color literal en los componentes: solo tokens semánticos (los literales viven en styles.css) (4.68425ms)
+✔ orígenes del anfitrión: exactos o con el patrón {tenant}, y nada más (0.54925ms)
+✔ el contexto de la URL: protocolo 1, anfitrión permitido, instancia y empresa válidas (0.688959ms)
+✔ abierta suelta (sin padre), no se conecta: standalone (0.211459ms)
+✔ al conectar dice «ready» al anfitrión, solo a su origen, y la sesión que llega es la de su instancia y empresa (7.4545ms)
+✔ una sesión de otra empresa u otra instancia, o sin token, se rechaza (0.502916ms)
+✔ a punto de caducar o tras un 401 se pide otra; dos peticiones a la vez comparten respuesta (0.18325ms)
+✔ si el anfitrión no contesta, se rinde a tiempo; cerrada, no espera (21.060291ms)
+✔ lo que el módulo cuenta al anfitrión y lo que el anfitrión le cuenta al módulo (0.4785ms)
+✔ regresión (revisión): cerrada, no devuelve la sesión que tenía ni pide otra (0.244167ms)
+✔ regresión (revisión): solo se acepta la sesión con el id exacto de la petición en curso (0.15975ms)
+✔ regresión (revisión, 2.ª pasada): tras cambiar de empresa, la conexión queda retirada; una respuesta tardía SIN id no da el token antiguo (0.166625ms)
+✔ regresión (revisión, 3.ª pasada): al reconectar en la misma ventana, una respuesta tardía a la conexión anterior no vale (0.153167ms)
+✔ lista exacta de anfitriones (contrato §9): acepta pimia_host=https://panel.taskai.work y rechaza un origen que no está en la lista (0.319875ms)
+✔ sin token, con uno opaco o sin empresa, el módulo no abre (280.158625ms)
+✔ nueva: con un token bueno y su empresa, el handler recibe la sesión que dice el token (30.041167ms)
+✔ nueva: /api/session devuelve la sesión; el permiso de la ruta sale del token, antes de tocar la base (18.016417ms)
+✔ sin orden o con una desconocida: código 2 y el uso, en una línea JSON (88.30525ms)
+✔ fuera de la carpeta de un módulo, up falla en config y no toca Docker; doctor lo dice campo a campo (1132.65575ms)
+✔ el teléfono se normaliza a la forma internacional, y sin prefijo no hay número (1.825083ms)
+✔ quién pregunta lo decide identifyClient: la conexión, con app_connection o phone; el cliente, solo con un teléfono verificado de un solo cliente (1.644292ms)
+✔ lo que declara el módulo se comprueba: nombres con el esquema delante, para quién, descripción y argumentos (0.547583ms)
+✔ sin clave válida, 401 y no se mira nada más: ni la base (si la clave no tiene forma), ni el cuerpo, ni las cabeceras del canal (2.936167ms)
+✔ tools/list: las consultas, todas de solo lectura, con sus argumentos cerrados; los avisos, 202 sin cuerpo (0.497209ms)
+✔ tools/call: anyone no recibe nada de quien pregunta; connection, solo la conexión; customer, solo el cliente identificado; si falta, {identified:false} (5.551083ms)
+✔ el protocolo: argumentos que no casan, -32602; método desconocido, -32601; lo que no es JSON-RPC, 400 (1.544959ms)
+✔ una respuesta de más de 64 KB es un error; una consulta que no devuelve un objeto, o que falla, también (503 en el servidor) (21.0045ms)
+✔ POST /mcp solo existe con entrada de clientes, y solo ahí llegan las cabeceras del canal; el dominio no la sustituye (58.014916ms)
+✔ si lo que declara el módulo no cumple, el módulo no arranca y dice qué falla (503.313209ms)
+✔ un módulo que no declara consultas (o las deja en una lista vacía) arranca como antes: /mcp es 404 y no hay claves que gestionar (790.061333ms)
+✔ PIMIA_BASE_URL con {tenant}: un patrón del que se construye la dirección de cada instancia (1.070084ms)
+✔ ningún origen lleva llaves: ni escritas, ni codificadas, ni de ancho completo (3.058875ms)
+✔ el módulo lee solo lo suyo: PIMIA_BASE_URL y, con dirección fija, PIMIA_TENANT_ID (0.409708ms)
+✔ DATABASE_URL: PostgreSQL con nombre de base; si no, no hay configuración y no se dice el valor (0.204167ms)
+✔ PIMIA_DOUBLE_URL: http a 127.0.0.1 o a un servicio de compose sin puntos; nada más (6.394833ms)
+✔ un error con un token dentro no llega al informe: solo un código de lista cerrada (3.400125ms)
+✔ los códigos del informe salen del tipo de error, nunca de su mensaje (0.096125ms)
+✔ regresión (revisión, 2.ª pasada): lo que dice la respuesta HTTP tampoco llega al informe si no es un código conocido (82.644833ms)
+✔ suite de contrato contra el doble: los siete casos (517.007375ms)
+✔ sin modo que mirar: withModule pasa siempre por la sesión (el 404 de lo que no existe lo da la tabla) (22.629125ms)
+✔ los fallos de sesión salen como JSON con su código y sin interioridades (1.768292ms)
+✔ el handler recibe la sesión y sus errores se traducen (1.81975ms)
+✔ readJson exige un objeto JSON de tamaño acotado (1.686208ms)
+✔ isUuid solo admite UUID (de la línea 61 de vet) (0.6455ms)
+✔ nueva: el permiso de la ruta sale del token; sin él, 403 insufficient_scope con su reto; sin declarar, 503 (6.474ms)
+✔ un module.json válido se lee tal cual (1.916458ms)
+✔ lo que no cuadra no se completa: error con el campo (0.62825ms)
+✔ una carpeta válida: en orden, con su checksum SHA-256 de los bytes; vacía también vale (10.532209ms)
+✔ lo que no cuadra para la lectura: nombre, hueco, repetida, sin carpeta o con su propia transacción (16.101375ms)
+✔ el historial tiene que ser un prefijo exacto de la carpeta (0.543125ms)
+✔ regresión (revisión): cualquier control de transacción del fichero se rechaza, en cualquier forma y posición (14.616583ms)
+✔ regresión (revisión, 2.ª pasada): un $ dentro de un identificador no abre un cuerpo $$ que esconda un COMMIT (0.958875ms)
+✔ regresión (revisión, 3.ª pasada): el comentario de línea acaba también en CR, y lo que queda abierto se rechaza antes de ejecutar (14.847667ms)
+✔ crea el módulo con todo sustituido: clave, nombre, esquema, carpeta y paquete (159.778041ms)
+✔ no pisa un módulo que ya existe, y los nombres malos no pasan (378.33775ms)
+✔ el nombre visible cabe en el grupo del menú (40 caracteres, la gramática común con el ERP) (80.812791ms)
+✔ fuera de la raíz de dvi-base no hace nada (47.288625ms)
+✔ la tabla cerrada: cada ruta con sus métodos; con otro método, 405 con Allow (1.382333ms)
+✔ la query llega intacta al handler; la ruta es lo que va antes del primer ? (0.093125ms)
+✔ los segmentos variables se decodifican para el handler, que valida el id (0.083375ms)
+✔ todo lo demás es 404, sin normalizar nada: ni páginas, ni lo que un framework desenvuelve, ni parecidos (4.018667ms)
+✔ las cabeceras del módulo: sin documentos, sin caché y sin HSTS (0.215625ms)
+✔ nueva: una tabla de dominio mal formada no se acepta (1.02425ms)
+✔ un handler por cada ruta y método de la tabla: si falta o sobra uno, el servidor no se crea (2.956ms)
+✔ vida 200; fuera de la tabla 404 y con otro método 405, sin cuerpo y con las cabeceras del módulo (41.679875ms)
+✔ lo que Node contestaría o cortaría por su cuenta sale con las cabeceras del módulo: sin Host, Expect y CONNECT (14.965583ms)
+✔ sin token, 401 en JSON sin salir a la red; al handler solo le llegan las cabeceras del módulo y la query (5.987208ms)
+✔ más de 64 KiB por trozos, sin content-length: 413 en JSON y la conexión se cierra; justo en el tope pasa (3.898125ms)
+✔ lo inesperado sale como 503 en JSON, sin detalles y con las cabeceras del módulo (1.108208ms)
+✔ si la base acepta la conexión y deja de contestar, la consulta se corta: 503 y las plazas vuelven al pool (6039.33675ms)
+✔ /readyz: 200 si el historial coincide con las migraciones del módulo; 503 con Retry-After si no, o si la base falla (6.553208ms)
+✔ readBearer solo admite la forma Bearer (1.034291ms)
+✔ la sesión sale del token de módulo firmado; el token no se reenvía a /me ni a ninguna API de la persona (4.990667ms)
+✔ sin token, mal formado, sin firma o firmado por otra clave: 401 unauthorized (3.712167ms)
+✔ audiencia: solo owner/key de este módulo, y una sola (1.589125ms)
+✔ caducado: 401 token_expired (con 30 s de holgura de reloj) (0.875666ms)
+✔ empresa: la cabecera tiene que ser la del token; cambiar de empresa es pedir otro token (1.318125ms)
+✔ instancia ajena: un token de otra instancia es tenant_mismatch y no se le pregunta a la nuestra (0.665208ms)
+✔ plan y revocación: módulo retirado → not_in_plan; sesión revocada → token_revoked (1.583875ms)
+✔ el estado se recuerda por instancia + módulo, como mucho un minuto, y nunca se comparte entre módulos (1.726875ms)
+✔ claves: se recuerdan por instancia; una kid nueva (rotación) las vuelve a pedir (1.73925ms)
+✔ ERP caído: 503 pimia_unavailable y ninguna sesión inventada; con claves y estado recientes, sigue (1.355792ms)
+✔ con patrón, la instancia la dice la cabecera y la dirección del emisor se construye, nunca se acepta (0.838167ms)
+✔ la sesión usa lo que da readModuleConfig: patrón de la vertical o dirección fija con su slug (1.1515ms)
+✔ ámbitos: los casos compartidos con el ERP, uno a uno, dan lo mismo que el ERP (1.724291ms)
+✔ ámbitos: el patrón y los topes del fichero son los de manifest.ts (0.299792ms)
+✔ pantallas: los casos compartidos con el ERP, uno a uno, dan lo mismo que el ERP (0.601958ms)
+✔ pantallas: los topes del fichero, justo en el límite y uno más (0.305666ms)
+✔ pantallas: los patrones del fichero son los de readUi, y solo admite sus campos (como el ERP) (0.138166ms)
+✔ el bundle arranca solo con PIMIA_BASE_URL y la base; fuera de su tabla, 404 vacío con las cabeceras del módulo (211.3415ms)
+✔ sin lo suyo, o con un marcador mal escrito, el módulo no arranca y no dice ningún valor (576.039542ms)
+✔ sin HOSTNAME en el entorno, el módulo escucha en 127.0.0.1 (119.807292ms)
+✔ nueva: el bundle de producción no lleva el desvío al doble de Pimia; el de desarrollo, sí (1.079625ms)
+✔ el vector del ERP vale aquí tal cual, y forge reproduce sus bytes (21.518916ms)
+✔ un salto de línea final no pasa en ningún claim (los nueve del ERP) (1.578959ms)
+✔ ni otros caracteres de control en los textos, ni en el nombre (0.5915ms)
+✔ ninguna clave JSON repetida en la cabecera ni en los claims (los cinco del ERP) (0.383041ms)
+✔ el detector de duplicados no confunde claves con valores ni con comillas escapadas (0.826083ms)
+✔ cada ámbito del claim scope con la gramática común; vacío es ninguno (2.971125ms)
+✔ las rutas de las pantallas devuelven el HTML, que solo puede embeber un anfitrión permitido (13.497375ms)
+✔ los recursos construidos, con su tipo y caché larga; lo que no es de la lista, 404 (15.302875ms)
+✔ solo GET en las pantallas; la API sigue con sus cabeceras y sin HTML (10.09725ms)
+✔ PIMIA_HOST_ORIGINS: orígenes exactos o con {tenant}; http solo a loopback; y sin pantallas o sin construir, no se carga (0.90575ms)
+✔ PIMIA_HOST_ORIGINS como lista exacta (contrato §9): el panel de Pimia y la app del integrador, tal cual en frame-ancestors y en la meta (2.008959ms)
+✔ ni el código de packages/ ni el de template/ nombran el dominio clínico o el de fincas (8.251167ms)
+✔ la base no importa nada de examples/ (1.979958ms)
+✔ nada del backend retirado en el repo (40.233708ms)
+✔ el flujo pide id-token: write, solo corre tras un push de etiqueta de dvi-image y no mete expresiones de GitHub en el script (0.689292ms)
+✔ sin clave: pide el token OIDC con la audiencia del taller y registra en /ci/github/builds con él, sin secreto ni variables de vertical o entregable (795.185917ms)
+✔ sin clave: DVI_ENTREGABLE_ID, si existe, solo elige el entregable; repetir es 200; un error del taller para el flujo con su código (274.820875ms)
+✔ sin clave: un taller que aún no la acepta o un job sin id-token lo dicen y paran, sin pedir nada más (104.555875ms)
+✔ la vía antigua: con el secreto DVI_CI_TOKEN registra como antes, con DVI_VERTICAL y DVI_ENTREGABLE_ID, y no pide el token OIDC (118.19475ms)
+ℹ tests 127
+ℹ suites 0
+ℹ pass 127
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7233.822833
+
+================================================================ npm run test:db   (salida 0)
+(Las líneas «ℹ tools/list → 200 …» y «ℹ tools/call → 200 …» son las respuestas que da por HTTP el módulo recién
+ creado con new-module, con las cabeceras exactas de Muse.)
+
+> test:db
+> node --import tsx packages/module/src/testing/with-postgres.ts "packages/*/tests-db/**/*.test.ts"
+
+✔ migrar con el bundle: una línea JSON, idempotente, y nunca dice la dirección de la base (352.928125ms)
+✔ alta, lista, ficha y edición con versión, acotadas a la empresa (79.804416ms)
+✔ vivo, listo y versión: /readyz comprueba el historial con el rol de ejecución; /api/version dice qué corre (24.843708ms)
+✔ fuera de su API no existe nada: la portada y lo que un framework desenvolvía responden 404 sin cuerpo (19.816792ms)
+✔ el módulo nuevo trae la entrada puesta: sus propias pruebas pasan y migrate aplica antes las migraciones de la base (297.975375ms)
+✔ la clave se crea en el servidor con el rol propietario y se enseña una vez; la orden dice cómo usarla si falta algo (394.498375ms)
+✔ contesta por HTTP a tools/list y a su consulta de ejemplo con las cabeceras exactas de Muse, como las lee su conector (178.09225ms)
+ℹ tools/list → 200 {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"door_probe_status","description":"Whether this app of the business is connected. It is the example of the template and has no information about the business yet: do not use it for opening hours, prices or bookings.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}]}}
+ℹ tools/call → 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"app\":\"Prueba de entrada\",\"connected\":true,\"business_information\":false}"}],"structuredContent":{"app":"Prueba de entrada","connected":true,"business_information":false},"isError":false}}
+✔ sin clave, con una falsa o con la retirada: 401; y GET /mcp, 405 (147.544667ms)
+✔ una base con el módulo ya migrado se actualiza bien, y la imagen anterior sigue lista sobre ella (1234.776917ms)
+✔ las claves: se enseñan una vez, en la base solo queda la huella, se listan por id y se retiran (127.601417ms)
+✔ clave ausente, falsa o retirada: 401 y no se consulta nada más (22.017583ms)
+✔ la clave de una empresa no ve los datos de otra, ni encuentra a sus clientes (24.237583ms)
+✔ customer con teléfono verificado: un solo cliente, sí; ninguno, dos, mismo final con otro prefijo o guardado sin prefijo, no (23.475167ms)
+✔ connection, con las cabeceras de Muse: lo de esa conexión, también con el teléfono verificado; sin conexión válida, {identified:false} (13.943042ms)
+✔ el caso que lo motivó: con un teléfono verificado que no está en la ficha, connection contesta y customer da {identified:false} (9.594ms)
+✔ las consultas solo leen: una que intenta escribir falla (503) y no queda nada (9.11525ms)
+✔ el rol de ejecución solo lee las claves y el historial de la base: no puede crear, cambiar ni borrar claves (9.2175ms)
+✔ /readyz con entrada de clientes comprueba también el historial de la base; /api/version no lo enumera (53.896333ms)
+✔ una base más nueva (con una migración de la base que esta versión no conoce): migrate la tolera y /readyz sigue listo (51.94225ms)
+✔ un módulo sin entrada de clientes migra como antes: ni historial ni tablas de la base (20.089583ms)
+✔ aplica en orden, una vez, con historial y checksum; /readyz y /api/version lo leen con el rol de ejecución (71.823667ms)
+✔ una migración ya aplicada que cambia, o que desaparece de la carpeta, para el migrador y /readyz dice que no (53.242292ms)
+✔ si una migración falla, se deshace entera, las anteriores quedan y las siguientes no se aplican (35.208417ms)
+✔ dos procesos que migran a la vez no aplican nada dos veces (375.621042ms)
+✔ el rol de ejecución lee, inserta y actualiza; no borra, no cambia el esquema ni toca el historial (38.576958ms)
+✔ regresión (revisión): una migración con COMMIT WORK no llega a la base, aunque no pase por readMigrations (28.336334ms)
+✔ un COMMIT que se cuela por un procedimiento falla dentro de la transacción del migrador y se deshace de verdad (33.68775ms)
+✔ regresión (revisión, 2.ª pasada): el caso de a$$$ no llega a la base; y un trozo con dos órdenes, PostgreSQL lo rechaza (38.129459ms)
+✔ migraciones normales siguen aplicándose sentencia a sentencia: funciones, DO, cadenas con ; y nombres con $ (27.541166ms)
+✔ regresión (revisión, 3.ª pasada): lo que se registra como aplicado es lo que PostgreSQL ejecutó (54.613917ms)
+✔ notas en el esquema del módulo: ámbito por instancia y empresa, alta repetible, versión y permisos del rol de ejecución (72.284125ms)
+✔ PostgreSQL 17, escuchando solo en 127.0.0.1 (10.082959ms)
+✔ el propietario crea en su base; el de ejecución no crea ni lee sin concesión (13.721875ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4824.59975
+
+================================================================ DVI_CHECK_IMAGE=1 npm run test:new-module   (salida 0)
+(El módulo nuevo sale de la plantilla, que ya trae la entrada; con DVI_CHECK_IMAGE=1 se construye además su imagen
+ de producción con Docker, como dvi-image.yml, y la prueba la borra al acabar.)
+
+> test:new-module
+> node --import tsx --test "tests-new-module/**/*.test.ts"
+
+✔ new-module crea el módulo en la carpeta en la que lo pone su CI (0.5455ms)
+✔ el compose del servidor admite el patrón de la guía del SaaS: con https://{tenant}.<dominio>, sin PIMIA_TENANT_ID (0.337542ms)
+✔ el repositorio de la vertical versiona .dvi/documentos.yml y deja fuera los secretos locales (0.049459ms)
+✔ con DVI_CHECK_IMAGE=1, la imagen de producción construye sobre la base recién clonada, como dvi-image.yml (7608.083792ms)
+✔ la etapa build del Dockerfile pasa sin tocar nada: module-lock, npm ci, pantallas y bundles; y las pruebas del módulo (6448.668709ms)
+✔ regresión: @dvi-base/module desde un tarball file: no sombrea el runtime de la base (764.295125ms)
+✔ regresión: @dvi-base/module desde un http:// ajeno al registro tampoco pasa (645.925875ms)
+✔ una dependencia nueva desde un http:// ajeno al registro no pasa, aunque no se llame como nada de la base (546.783ms)
+✔ una carpeta local (file: a un directorio) no pasa: es un enlace (384.189708ms)
+✔ otra versión de un paquete que la base fija, aunque venga del registro, no sombrea la de la base (476.787917ms)
+✔ el paquete del módulo se llama @dvi-modules/<clave>: no puede hacerse pasar por uno de la base (114.40575ms)
+✔ una dependencia legítima nueva del registro público pasa, sale en la lista con su origen y npm ci instala (1822.086375ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14759.575875
+
+================================================================ examples/notes en Docker, con la imagen de producción
+Proyecto de compose propio; migrate y module con el target module del Dockerfile (NODE_ENV=production), el resto como
+en el compose del ejemplo. Contraseñas aleatorias en un fichero fuera del repositorio. Al acabar, down --volumes y
+borradas sus imágenes. La clave creada está tapada, y se comprueba que no sale en los registros del contenedor.
+La Contact-Address es muse: + 32 hex de un HMAC de datos inventados, con la misma forma que la del conector.
+
+# 2026-12-26T10:41:29Z · examples/notes con la imagen de PRODUCCIÓN (target module) en Docker, proyecto de compose propio
+$ docker inspect (imagen del contenedor module): NODE_ENV y etiqueta de revisión
+NODE_ENV=production revision=4b7798d5399b7e151a1183283370276e770775b0
+
+$ docker compose … logs migrate
+{"step":"base_migrations","status":"ok","schema":"notes","applied":["0001_client_keys"],"already_applied":0}
+{"step":"migrations","status":"ok","schema":"notes","applied":["0001_notes"],"already_applied":0}
+
+$ curl -s http://127.0.0.1:7160/readyz
+{"status":"ready"}
+$ curl -s http://127.0.0.1:7160/api/version
+{"module":"dvi-base-notes","commit":"4b7798d5399b7e151a1183283370276e770775b0","migrations":[{"version":1,"name":"notes"}]}
+
+$ docker compose … exec module node server.cjs client-key create --tenant demo --company 1   (la clave, tapada aquí)
+{"step":"client_key","status":"ok","action":"create","id":"57ef55cef4ea","tenant":"demo","company":"1","key":"<43 caracteres, tapada>","message":"Guarda la clave ahora: no se vuelve a enseñar. En la base solo queda su huella."}
+
+$ curl -X POST /mcp, cabeceras de Muse (Channel: muse, Contact-Verification: app_connection, Contact-Address: muse:<32 hex>), tools/list
+{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"notes_status","description":"Whether this app of the business is connected. It is the example module of dvi-base and has no information about the business yet: do not use it for opening hours, prices or bookings.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}]}}
+HTTP 200
+
+$ … tools/call notes_status
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"app\":\"Notas\",\"connected\":true,\"business_information\":false}"}],"structuredContent":{"app":"Notas","connected":true,"business_information":false},"isError":false}}
+HTTP 200
+
+$ … tools/call notes_status con Contact-Verification: phone y Contact-Phone: +447700900123 (número de ficción), la misma Contact-Address
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"app\":\"Notas\",\"connected\":true,\"business_information\":false}"}],"structuredContent":{"app":"Notas","connected":true,"business_information":false},"isError":false}}
+HTTP 200
+
+$ … tools/call notes_status con un argumento que no declara (el rechazo que traduce el conector)
+{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"unknown argument name"}}
+HTTP 200
+
+$ … sin clave
+{"error":"unauthorized","message":"Hace falta una clave válida de la entrada de clientes."}
+HTTP 401
+
+$ … con una clave falsa
+{"error":"unauthorized","message":"Hace falta una clave válida de la entrada de clientes."}
+HTTP 401
+
+$ docker compose … exec module node server.cjs client-key list
+{"step":"client_key","status":"ok","action":"list","keys":[{"id":"57ef55cef4ea","tenant":"demo","company":"1","created_at":"2026-12-26T10:41:29.668Z"}]}
+
+$ docker compose … exec module node server.cjs client-key revoke --id 57ef55cef4ea
+{"step":"client_key","status":"ok","action":"revoke","id":"57ef55cef4ea","tenant":"demo","company":"1"}
+
+$ … tools/list con la clave retirada
+{"error":"unauthorized","message":"Hace falta una clave válida de la entrada de clientes."}
+HTTP 401
+
+$ docker compose … logs module (¿aparece la clave?)
+no aparece
+
+$ curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:7160/api/notes   (las demás rutas, como antes: sin token de módulo, 401)
+401
