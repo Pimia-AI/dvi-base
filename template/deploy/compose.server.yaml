@@ -11,7 +11,6 @@
 x-module-image: &module_image ${DVI_IMAGE:?la pone el ejecutor (<repositorio>@sha256:…)}
 x-database: &database
   DATABASE_URL: postgresql://__SCHEMA___runtime:${DVI_RUNTIME_PASSWORD:?falta .env}@postgres:5432/__SCHEMA__
-  DATABASE_OWNER_URL: postgresql://__SCHEMA___owner:${DVI_OWNER_PASSWORD:?falta .env}@postgres:5432/__SCHEMA__
 
 services:
   postgres:
@@ -39,6 +38,9 @@ services:
     command: ["node", "server.cjs", "migrate"]
     environment:
       <<: *database
+      # La contraseña del propietario, solo aquí: el servicio que atiende peticiones no la lleva. Las claves de la entrada
+      # de clientes se gestionan con `run --rm migrate node server.cjs client-key …`.
+      DATABASE_OWNER_URL: postgresql://__SCHEMA___owner:${DVI_OWNER_PASSWORD:?falta .env}@postgres:5432/__SCHEMA__
     networks: [interna]
     depends_on:
       postgres: { condition: service_healthy }

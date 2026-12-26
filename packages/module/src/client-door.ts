@@ -13,6 +13,8 @@ import type { Scope } from './store'
  * - **Quién llama** lo dice la clave (`Authorization: Bearer`), que abre una sola empresa de una instancia: de ella sale
  *   el ámbito de cada consulta. En la base solo está su huella (`base_client_keys`). Sin una válida, 401, y no se mira
  *   nada más: ni el cuerpo ni las cabeceras del canal.
+ * - **Qué puede afirmar quien llama** también lo dice la clave: solo una creada con `--verifies phone` puede decir que
+ *   un teléfono está verificado. Con las demás, `Contact-Verification: phone` es 403, sin ejecutar nada.
  * - **Quién pregunta** lo decide una sola función, `identifyClient`, a partir de las cabeceras que pone el conector de
  *   servidor a servidor (el modelo no las ve ni las escribe). Lo que llegue en los argumentos (un nombre, un teléfono,
  *   un código) nunca identifica a nadie.
@@ -51,9 +53,11 @@ export interface CustomerCandidate { ref: string; phone: string | null }
 export interface CandidatesContext {
   db: ClientDatabase
   scope: Scope
-  /** El teléfono verificado, internacional (`+447700900123`). */
-  phone: string
-  /** Sus seis últimas cifras: para acotar la búsqueda. La comparación exacta la hace la base. */
+  /**
+   * Las seis últimas cifras del teléfono verificado: para acotar la búsqueda. La comparación exacta la hace la base. El
+   * número entero no se entrega: un módulo que lo devolviera como teléfono de un candidato («arreglando» uno guardado
+   * sin prefijo) identificaría a quien no es.
+   */
   lastDigits: string
 }
 export interface ClientDoor {
@@ -105,9 +109,10 @@ export function normalizePhone(value: string | null | undefined): string | null 
  *   haber exactamente un cliente. Cero, varios, o un teléfono guardado sin prefijo internacional: ningún cliente.
  *
  * Las dos van por separado: quien demuestra su teléfono sigue siendo la misma conexión, aunque su número no esté en la
- * ficha. Sin `candidates` (el módulo no lo declara, o la consulta no es de cliente), no se busca el cliente.
+ * ficha. Sin `candidates` (el módulo no lo declara, o la consulta no es de cliente), no se busca el cliente. A
+ * `candidates` solo le llegan las seis últimas cifras.
  */
-export async function identifyClient(headers: Headers, candidates?: (phone: string) => Promise<readonly CustomerCandidate[]>): Promise<ClientIdentity> {
+export async function identifyClient(headers: Headers, candidates?: (lastDigits: string) => Promise<readonly CustomerCandidate[]>): Promise<ClientIdentity> {
   const verification = headers.get('contact-verification')
   if (verification !== 'app_connection' && verification !== 'phone') return {}
   const identity: ClientIdentity = {}
@@ -117,7 +122,7 @@ export async function identifyClient(headers: Headers, candidates?: (phone: stri
     const phone = headers.get('contact-phone') ?? ''
     if (PHONE.test(phone) && candidates) {
       const matches = new Set<string>()
-      for (const candidate of await candidates(phone)) {
+      for (const candidate of await candidates(phone.slice(-6))) {
         // Una referencia que no lo es es un error del módulo: mejor un 503 que contar mal las coincidencias.
         if (!candidate || typeof candidate.ref !== 'string' || !candidate.ref || candidate.ref.length > 200) throw new ClientDoorError('customerCandidates: cada candidato lleva una referencia de 1 a 200 caracteres')
         if (normalizePhone(candidate.phone) === phone) matches.add(candidate.ref)
@@ -188,9 +193,14 @@ export function createClientDoor(door: ClientDoor, options: ClientDoorOptions): 
     const key = readBearer(request.headers.get('authorization')) ?? ''
     if (!CLIENT_KEY.test(key)) return unauthorized()
     const pool = options.database()
-    const found = await pool.query<{ tenant_id: string; company_id: string }>('SELECT tenant_id, company_id FROM base_client_keys WHERE key_hash = $1', [hashClientKey(key)])
+    const found = await pool.query<{ tenant_id: string; company_id: string; verifies_phone: boolean }>('SELECT tenant_id, company_id, verifies_phone FROM base_client_keys WHERE key_hash = $1', [hashClientKey(key)])
     if (!found.rows[0]) return unauthorized()
     const scope: Scope = { tenantId: found.rows[0].tenant_id, companyId: found.rows[0].company_id }
+    // Quien llama afirma más de lo que puede su clave. Se dice, en vez de contestar «no identificado»: es un error al
+    // configurar el conector, y callado parecería que el negocio no conoce a nadie.
+    if (request.headers.get('contact-verification') === 'phone' && found.rows[0].verifies_phone !== true) {
+      return jsonError(403, 'phone_not_allowed', 'Esta clave no puede afirmar que un teléfono está verificado.')
+    }
 
     // 2. El mensaje JSON-RPC.
     let message: unknown
@@ -211,7 +221,7 @@ export function createClientDoor(door: ClientDoor, options: ClientDoorOptions): 
     const answer = await readOnly(pool, async db => {
       if (query.audience === 'anyone') return query.run({ db, scope, args })
       const candidates = query.audience === 'customer' && door.customerCandidates
-        ? (phone: string) => door.customerCandidates!({ db, scope, phone, lastDigits: phone.slice(-6) })
+        ? (lastDigits: string) => door.customerCandidates!({ db, scope, lastDigits })
         : undefined
       const { connection, customer } = await identifyClient(request.headers, candidates)
       if (query.audience === 'connection') return connection ? query.run({ db, scope, args, connection }) : NOT_IDENTIFIED

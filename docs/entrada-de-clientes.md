@@ -35,7 +35,9 @@ Es el del conector de Muse, y el que tendrá que seguir cualquier otro canal:
 Cabeceras que llegan al handler, **solo en esta ruta**: `Authorization: Bearer <clave>`, `Channel`,
 `Contact-Verification`, `Contact-Address`, `Contact-Phone`, `Contact-External-Id`, `Organization-Address` y
 `Accept-Language`. Hoy Muse envía `Channel: muse`, `Contact-Verification: app_connection` y
-`Contact-Address: muse:<32 hex>`. La entrada no admite solo `muse`: el canal no se filtra.
+`Contact-Address: muse:<32 hex>`. La entrada no admite solo `muse`: el canal no se filtra. Un conector que recibe al
+cliente en un canal que trae su teléfono, como WhatsApp, envía `Contact-Verification: phone` y `Contact-Phone`, y
+necesita una clave que se lo permita (ver «Qué puede afirmar cada clave»).
 
 ## Quién llama: la clave de la empresa
 
@@ -45,26 +47,41 @@ las consultas. En la base solo queda su huella SHA-256 (`base_client_keys`).
 Con una clave ausente, falsa o retirada, la respuesta es `401` y no se mira nada más: ni el cuerpo ni las cabeceras del
 canal. Si la clave ni siquiera tiene la forma de una clave, tampoco se consulta la base.
 
-La crea y la retira el operador del servidor, con el rol propietario (`DATABASE_OWNER_URL`, como `migrate`). En el
-servidor, dentro del contenedor del módulo:
+La crea y la retira el operador del servidor, con el rol propietario (`DATABASE_OWNER_URL`). Esa contraseña solo la
+lleva el servicio `migrate`, nunca `module`, que es el que atiende peticiones: por eso la orden se lanza en un contenedor
+de `migrate`, que se borra al terminar.
 
 ```sh
-docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key create --tenant <instancia> --company <empresa>
-docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key list
-docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key revoke --id <id>
+export DVI_IMAGE=$(docker inspect --format '{{.Config.Image}}' <proyecto>-module-1)   # la imagen que está en marcha
+docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrate node server.cjs client-key create --tenant <instancia> --company <empresa> --caller <quién llama> [--verifies phone]
+docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrate node server.cjs client-key list
+docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrate node server.cjs client-key revoke --id <id>
 ```
 
 - `create` escribe una línea JSON con la clave (`key`) y su `id`. La clave se enseña esa vez y no más: se entrega a
   quien configura el conector, por un canal seguro, y no se guarda en ningún sitio más.
-- `list` da `id`, instancia, empresa y fecha de alta, nunca la clave.
+- `--caller` es el nombre del conector que la usará (`muse`, `whatsapp`…). Una clave por conector: así se retira la de
+  uno sin cortar a los demás.
+- `list` da `id`, instancia, empresa, quién llama, si puede afirmar teléfonos y fecha de alta, nunca la clave. Las claves
+  creadas antes de que existiera `--caller` salen con `caller: null`.
 - `revoke` la retira: desde ese momento, `401`.
 
-La clave solo se entrega a un conector de Pimia, porque quien la tiene puede afirmar que un teléfono está verificado y
-la entrada le cree. Y vale hasta que se retira a mano con `revoke`, aunque el negocio deje de tener el módulo.
+La clave solo se entrega a un conector de Pimia. Y vale hasta que se retira a mano con `revoke`, aunque el negocio deje
+de tener el módulo.
 
-El `id` son las 12 primeras cifras hexadecimales de la huella: sirve para nombrarla, no para entrar. Con `exec`, la
-salida no queda en los registros del contenedor. Para cambiar una clave, se crea la nueva, se entrega y se retira la
+El `id` son las 12 primeras cifras hexadecimales de la huella: sirve para nombrarla, no para entrar. Con `run --rm`, el
+contenedor se borra al terminar, con sus registros. Para cambiar una clave, se crea la nueva, se entrega y se retira la
 vieja.
+
+### Qué puede afirmar cada clave
+
+A quien presenta una clave creada con `--verifies phone`, la entrada le cree cuando dice que un teléfono está
+verificado, y con eso enseña lo que el negocio tiene de ese cliente. Se pone solo a la del conector que lo comprueba de
+verdad: por ejemplo, el que recibe el mensaje de WhatsApp de ese número.
+
+Con las demás claves, `Contact-Verification: phone` es `403` (`phone_not_allowed`), sin leer el cuerpo ni ejecutar nada.
+No se contesta `{"identified": false}` a propósito: es un error al configurar el conector, y callado parecería que el
+negocio no conoce a nadie. Las claves que ya existían no pueden afirmar teléfonos.
 
 ## Quién pregunta: una sola función
 
@@ -74,11 +91,14 @@ cliente (`customer`): pueden llegar las dos, una sola o ninguna.
 
 1. **El cliente, con el teléfono verificado.** Solo con `Contact-Verification: phone` y un `Contact-Phone`
    internacional válido (E.164, `+447700900123`). El módulo declara cómo obtener sus clientes candidatos
-   (`customerCandidates`), cada uno con su referencia y el teléfono tal como lo apuntó el negocio. **La comparación la
+   (`customerCandidates`) a partir de las seis últimas cifras, cada uno con su referencia y el teléfono tal como lo
+   apuntó el negocio. No recibe el número entero: si lo devolviera como teléfono de un candidato, para «arreglar» uno
+   guardado sin prefijo, identificaría a quien no es. **La comparación la
    hace la base**: normaliza ese teléfono (quita espacios, puntos, guiones y paréntesis, y acepta `00` en lugar de
    `+`), compara el número entero con su prefijo y exige **exactamente un cliente**. Si hay cero, si hay varios o si el
    teléfono está guardado sin prefijo internacional, no hay cliente identificado. El mismo final de número con otro
-   prefijo no casa.
+   prefijo no casa. **El país no se adivina**: la pantalla del módulo se lo pide a quien apunta el teléfono, y
+   `normalizePhone` dice si el número está completo.
 2. **La conexión que vuelve.** Con `Contact-Verification: app_connection` o `phone`, una `Contact-Address` válida es
    la referencia opaca y estable de la conexión. Reconoce a la conexión, pero no dice qué cliente es: con
    `app_connection` no hay cliente, aunque llegue también un `Contact-Phone`. Demostrar el teléfono no cambia la
@@ -120,10 +140,12 @@ del módulo. Así las migraciones de cada módulo se siguen numerando desde `000
 - El rol de ejecución solo las lee. El migrador le quita `INSERT` y `UPDATE`, y además llevan seguridad por filas con
   solo política de lectura. Esa política sigue valiendo si, al volver a una imagen anterior, su `migrate` le concede
   escribir en todas las tablas del esquema.
+- Esa imagen anterior no sabe qué puede afirmar cada clave: mientras esté en marcha, cree el teléfono de cualquiera de
+  ellas, como antes.
 - Son aditivas. Una imagen anterior del módulo sigue lista sobre una base ya actualizada, y una versión de la base
   tolera las migraciones de la base que no conoce. Así se puede volver atrás.
 
-## Lo que no hace todavía (fase 1)
+## Lo que no hace todavía
 
 - **No guarda vínculos** entre conexiones y clientes: la referencia que llega basta.
 - **Muse aún no envía un teléfono verificado.** Hoy su conector solo manda `app_connection`, así que por Muse las

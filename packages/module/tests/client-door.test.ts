@@ -23,20 +23,23 @@ import { call } from './helpers'
 import { cleanup, live, unusedPort } from './bundle-process'
 
 const KEY = 'k'.repeat(43), OTHER_KEY = 'o'.repeat(43)
+/** La del conector que comprueba el teléfono (`--verifies phone`). `KEY` no puede afirmarlo. */
+const PHONE_KEY = 'p'.repeat(43)
 const CONNECTION = `muse:${'0123456789abcdef'.repeat(2)}`
 const MUSE = { channel: 'muse', 'contact-verification': 'app_connection', 'contact-address': CONNECTION, 'accept-language': 'es' }
 const verifiedPhone = (phone: string) => ({ channel: 'whatsapp', 'contact-verification': 'phone', 'contact-phone': phone })
 /** Lo que mandará el conector de Muse cuando el teléfono esté demostrado: la conexión de siempre y el teléfono. */
 const museVerified = (phone: string) => ({ ...MUSE, 'contact-verification': 'phone', 'contact-phone': phone })
 
-/** Un pool falso: la clave `KEY` es de la empresa 1 de `demo`; cada sentencia queda anotada. */
+/** Un pool falso: las claves `KEY` y `PHONE_KEY` son de la empresa 1 de `demo`; cada sentencia queda anotada. */
 function fakePool() {
   const calls: string[] = []
   const client = { query: async (sql: string) => { calls.push(sql); return { rows: [] } }, release: (error?: Error) => { calls.push(error ? 'release(discard)' : 'release') } }
   const pool = {
     query: async (sql: string, params: unknown[]) => {
       calls.push(sql)
-      return { rows: (params[0] as Buffer).equals(hashClientKey(KEY)) ? [{ tenant_id: 'demo', company_id: '1' }] : [] }
+      const verifies_phone = (params[0] as Buffer).equals(hashClientKey(PHONE_KEY))
+      return { rows: verifies_phone || (params[0] as Buffer).equals(hashClientKey(KEY)) ? [{ tenant_id: 'demo', company_id: '1', verifies_phone }] : [] }
     },
     connect: async () => { calls.push('connect'); return client },
   }
@@ -83,6 +86,10 @@ test('quién pregunta lo decide identifyClient: la conexión, con app_connection
     ['mismo final con otro prefijo, al revés', '+347700900123'], ['guardado sin prefijo internacional', '+447700900400']]) {
     assert.deepEqual(await identify(verifiedPhone(phone)), {}, label)
   }
+  // Al módulo solo le llegan las seis últimas cifras, nunca el número entero.
+  const received: unknown[][] = []
+  await identify(verifiedPhone('+447700900123'), async (...args: unknown[]) => { received.push(args); return PEOPLE })
+  assert.deepEqual(received, [['900123']])
   // El mismo cliente dos veces (dos teléfonos iguales en su ficha) sigue siendo uno.
   assert.deepEqual(await identify(verifiedPhone('+447700900123'), async () => [...PEOPLE, { ref: 'c-one', phone: '+447700900123' }]), { customer: 'c-one' })
   // La cabecera del teléfono va en forma internacional exacta; y sin forma de buscar candidatos, no se busca el cliente.
@@ -152,9 +159,27 @@ test('sin clave válida, 401 y no se mira nada más: ni la base (si la clave no 
     calls.length = 0
     const reply = await handler(mcp(verifiedPhone('+447700900123'), body, OTHER_KEY), {})
     assert.equal(reply.status, 401)
-    assert.deepEqual(calls, ['SELECT tenant_id, company_id FROM base_client_keys WHERE key_hash = $1'])
+    assert.deepEqual(calls, ['SELECT tenant_id, company_id, verifies_phone FROM base_client_keys WHERE key_hash = $1'])
   }
   assert.equal(seen.length, 0, 'ninguna consulta ni búsqueda de candidatos')
+})
+
+test('una clave que no puede afirmar teléfonos: con Contact-Verification: phone, 403 sin leer el cuerpo ni ejecutar nada; sin ella, como siempre', async () => {
+  const { calls, pool } = fakePool()
+  const handler = createClientDoor(door, { schema: 'shop', database: () => pool })
+  seen.length = 0
+  // Tampoco si además trae una conexión válida, ni para una consulta que no es de cliente o para tools/list.
+  for (const headers of [verifiedPhone('+447700900123'), museVerified('+447700900123'), { 'contact-verification': 'phone' }]) {
+    for (const body of [callTool('shop_my_orders'), callTool('shop_my_requests'), callTool('shop_status'), { jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'no es json']) {
+      calls.length = 0
+      const reply = await handler(mcp(headers, body), {})
+      assert.equal(reply.status, 403, JSON.stringify([headers, body])); assert.equal((await reply.json()).error, 'phone_not_allowed')
+      assert.deepEqual(calls, ['SELECT tenant_id, company_id, verifies_phone FROM base_client_keys WHERE key_hash = $1'], 'solo la clave')
+    }
+  }
+  assert.equal(seen.length, 0, 'ninguna consulta ni búsqueda de candidatos')
+  // La misma clave, sin afirmar el teléfono, sirve; y un Contact-Phone suelto no afirma nada.
+  for (const headers of [MUSE, { ...MUSE, 'contact-phone': '+447700900123' }]) assert.equal((await handler(mcp(headers, callTool('shop_my_requests')), {})).status, 200)
 })
 
 test('tools/list: las consultas, todas de solo lectura, con sus argumentos cerrados; los avisos, 202 sin cuerpo', async () => {
@@ -178,7 +203,7 @@ test('tools/call: anyone no recibe nada de quien pregunta; connection, solo la c
   const { calls, pool } = fakePool()
   const handler = createClientDoor(door, { schema: 'shop', database: () => pool })
   const answer = async (headers: Record<string, string>, name: string, args?: unknown) => {
-    const reply = await handler(mcp(headers, callTool(name, args)), {})
+    const reply = await handler(mcp(headers, callTool(name, args), PHONE_KEY), {})
     assert.equal(reply.status, 200)
     const body = await reply.json()
     assert.deepEqual(body.result.content, [{ type: 'text', text: JSON.stringify(body.result.structuredContent) }]); assert.equal(body.result.isError, false)

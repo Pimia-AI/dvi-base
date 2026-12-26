@@ -70,30 +70,37 @@ test('el módulo nuevo trae la entrada puesta: sus propias pruebas pasan y migra
   const first = run(['migrate'])
   assert.equal(first.code, 0, first.output)
   assert.deepEqual(first.lines, [
-    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: ['0001_client_keys'], already_applied: 0 },
+    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: ['0001_client_keys', '0002_client_key_callers'], already_applied: 0 },
     { step: 'migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 0 },
   ])
   const again = run(['migrate'])
   assert.deepEqual(again.lines, [
-    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 1 },
+    { step: 'base_migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 2 },
     { step: 'migrations', status: 'ok', schema: 'door_probe', applied: [], already_applied: 0 },
   ])
   assert.ok(!again.output.includes(new URL(ownerUrl).password), 'sin la contraseña')
 })
 
 test('la clave se crea en el servidor con el rol propietario y se enseña una vez; la orden dice cómo usarla si falta algo', () => {
-  const made = run(['client-key', 'create', '--tenant', 'demo', '--company', '1'])
+  const made = run(['client-key', 'create', '--tenant', 'demo', '--company', '1', '--caller', 'muse'])
   assert.equal(made.code, 0, made.output); assert.equal(made.lines.length, 1)
   const line = made.lines[0]
-  assert.deepEqual({ ...line, id: undefined, key: undefined }, { step: 'client_key', status: 'ok', action: 'create', tenant: 'demo', company: '1', id: undefined, key: undefined,
+  assert.deepEqual({ ...line, id: undefined, key: undefined }, { step: 'client_key', status: 'ok', action: 'create', tenant: 'demo', company: '1', caller: 'muse', verifies_phone: false, id: undefined, key: undefined,
     message: 'Guarda la clave ahora: no se vuelve a enseñar. En la base solo queda su huella.' })
   assert.match(line.key, /^[A-Za-z0-9_-]{43}$/); assert.match(line.id, /^[0-9a-f]{12}$/)
   key = line.key
   const listed = run(['client-key', 'list'])
   assert.equal(listed.code, 0); assert.deepEqual(listed.lines[0].keys.map((k: { id: string }) => k.id), [line.id])
   assert.ok(!listed.output.includes(key), 'list no enseña la clave')
-  for (const args of [['client-key'], ['client-key', 'create'], ['client-key', 'create', '--tenant', 'demo'], ['client-key', 'create', '--tenant', 'Demo', '--company', '1'],
-    ['client-key', 'revoke'], ['client-key', 'revoke', '--id', 'zz'], ['client-key', 'list', '--id', line.id], ['client-key', 'create', '--tenant', 'demo', '--company', '1', '--extra', 'x']]) {
+  // La de un conector que comprueba el teléfono lo dice; `list` las distingue, y retirar una no toca la otra.
+  const phone = run(['client-key', 'create', '--tenant', 'demo', '--company', '1', '--caller', 'whatsapp', '--verifies', 'phone']).lines[0]
+  assert.equal(phone.caller, 'whatsapp'); assert.equal(phone.verifies_phone, true)
+  assert.deepEqual(run(['client-key', 'list']).lines[0].keys.map((k: { caller: string; verifies_phone: boolean }) => [k.caller, k.verifies_phone]), [['muse', false], ['whatsapp', true]])
+  assert.equal(run(['client-key', 'revoke', '--id', phone.id]).code, 0)
+  const named = ['--tenant', 'demo', '--company', '1', '--caller', 'muse']
+  for (const args of [['client-key'], ['client-key', 'create'], ['client-key', 'create', '--tenant', 'demo'], ['client-key', 'create', '--tenant', 'demo', '--company', '1'],
+    ['client-key', 'create', '--tenant', 'Demo', '--company', '1', '--caller', 'muse'], ['client-key', 'create', ...named, '--verifies', 'email'], ['client-key', 'create', ...named, '--verifies'],
+    ['client-key', 'revoke'], ['client-key', 'revoke', '--id', 'zz'], ['client-key', 'list', '--id', line.id], ['client-key', 'create', ...named, '--extra', 'x']]) {
     const reply = run(args)
     assert.equal(reply.code, 2, args.join(' ')); assert.equal(reply.lines[0].reason, 'usage', args.join(' '))
   }

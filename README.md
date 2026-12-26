@@ -69,13 +69,14 @@ Un cliente del negocio pregunta a su asistente (hoy, Muse) y el conector de ese 
 
 Las consultas `customer` necesitan además `customerCandidates`, que dice cómo encontrar los clientes candidatos por teléfono; la comparación exacta la hace la base. Ejemplo y reglas: `template/AGENTS.md` §4.
 
-**Crear la clave en el servidor**, con el rol propietario, dentro del contenedor del módulo:
+**Crear la clave en el servidor**, una por conector, con el rol propietario, que solo lleva el servicio `migrate`:
 
 ```sh
-docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key create --tenant <instancia> --company <empresa>
+export DVI_IMAGE=$(docker inspect --format '{{.Config.Image}}' <proyecto>-module-1)   # la imagen que está en marcha
+docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrate node server.cjs client-key create --tenant <instancia> --company <empresa> --caller muse
 ```
 
-La orden escribe una línea JSON con la clave. Se enseña esa vez y no más: se entrega al conector por un canal seguro, y en la base solo queda su huella. Para retirarla se usan `client-key list`, que da el `id`, y `client-key revoke --id <id>`. Desde ese momento, la entrada contesta `401`. En local es lo mismo, desde la carpeta del módulo arrancado: `docker compose --env-file .dvi/local.env exec module node server.cjs client-key create --tenant demo --company 1`.
+La orden escribe una línea JSON con la clave. Se enseña esa vez y no más: se entrega al conector por un canal seguro, y en la base solo queda su huella. Para retirarla se usan `client-key list`, que da el `id`, y `client-key revoke --id <id>`. Desde ese momento, la entrada contesta `401`. Con `--verifies phone`, además, la entrada cree a ese conector cuando dice que un teléfono está verificado: solo para el que lo comprueba de verdad. En local es lo mismo, desde la carpeta del módulo arrancado: `docker compose --env-file .dvi/local.env run --rm migrate node server.cjs client-key create --tenant demo --company 1 --caller muse`.
 
 ## Qué hay aquí
 

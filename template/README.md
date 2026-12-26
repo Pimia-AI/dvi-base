@@ -70,14 +70,17 @@ con nada y la entrada no lista ningún documento), y `excluir` lleva nombres exa
 ## La clave de la entrada de clientes, en el servidor
 
 Si el módulo declara consultas para clientes (`src/server/client-queries.ts`), sirve `POST /mcp`, que necesita una
-clave por empresa. La crea el operador del servidor, con el rol propietario, dentro del contenedor del módulo:
+clave por empresa y conector. La crea el operador del servidor, con el rol propietario, que solo lleva el servicio
+`migrate`:
 
 ```sh
-docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key create --tenant <instancia> --company <empresa>
+export DVI_IMAGE=$(docker inspect --format '{{.Config.Image}}' <proyecto>-module-1)   # la imagen que está en marcha
+docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrate node server.cjs client-key create --tenant <instancia> --company <empresa> --caller muse
 ```
 
-La línea JSON trae la clave (`key`): se enseña esa vez y no más. Se entrega al conector por un canal seguro. Para
-retirarla, `client-key list` (da el `id`) y `client-key revoke --id <id>`. `migrate` crea antes las tablas de la base
+La línea JSON trae la clave (`key`): se enseña esa vez y no más. Se entrega al conector por un canal seguro. Con
+`--verifies phone`, la entrada cree a ese conector cuando dice que un teléfono está verificado: solo para el que lo
+comprueba de verdad, como el que recibe el WhatsApp del cliente. Para retirarla, `client-key list` (da el `id`) y `client-key revoke --id <id>`. `migrate` crea antes las tablas de la base
 (`base_migrations`, `base_client_keys`), con su propio historial.
 
 ## Licencia de tu módulo

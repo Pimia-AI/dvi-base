@@ -82,7 +82,7 @@ const keys: Record<string, { id: string; key: string }> = {}
 
 before(async () => {
   const result = await migrate({ ownerUrl, runtimeRole, schema: SCHEMA, migrations, baseMigrations: BASE_MIGRATIONS })
-  assert.deepEqual(result.base?.applied.map(m => m.name), ['client_keys'])
+  assert.deepEqual(result.base?.applied.map(m => m.name), ['client_keys', 'client_key_callers'])
   await sql(ownerUrl, `INSERT INTO customers VALUES
     ('demo', '1', 'c-one', '+44 7700 900123'), ('demo', '1', 'c-twin-a', '+447700900200'), ('demo', '1', 'c-twin-b', '0044 7700 900 200'),
     ('demo', '1', 'c-other-country', '+34 7700 900300'), ('demo', '1', 'c-local', '07700 900400'), ('demo', '1', 'c-none', NULL),
@@ -90,9 +90,11 @@ before(async () => {
   await sql(ownerUrl, `INSERT INTO products VALUES ('demo', '1', 'brush'), ('demo', '1', 'paint'), ('demo', '2', 'other company product'), ('other', '1', 'other tenant product')`)
   await sql(ownerUrl, `INSERT INTO requests VALUES ('demo', '1', '${CONNECTION}', 'quote for a door'), ('demo', '1', '${OTHER_CONNECTION}', 'someone else'), ('demo', '2', '${CONNECTION}', 'same connection, other company')`)
   await sql(ownerUrl, `INSERT INTO orders VALUES ('demo', '1', 'c-one', 'order A'), ('demo', '1', 'c-twin-a', 'twin order'), ('demo', '2', 'c-two', 'company two order'), ('demo', '2', 'c-one', 'same ref, other company')`)
-  keys.one = await createClientKey(ownerUrl, SCHEMA, 'demo', '1')
-  keys.two = await createClientKey(ownerUrl, SCHEMA, 'demo', '2')
-  keys.retired = await createClientKey(ownerUrl, SCHEMA, 'demo', '1')
+  // Las dos primeras, de un conector que comprueba el teléfono; la de Muse, no.
+  keys.one = await createClientKey(ownerUrl, SCHEMA, { tenant: 'demo', company: '1', caller: 'whatsapp', verifiesPhone: true })
+  keys.two = await createClientKey(ownerUrl, SCHEMA, { tenant: 'demo', company: '2', caller: 'whatsapp', verifiesPhone: true })
+  keys.muse = await createClientKey(ownerUrl, SCHEMA, { tenant: 'demo', company: '1', caller: 'muse' })
+  keys.retired = await createClientKey(ownerUrl, SCHEMA, { tenant: 'demo', company: '1', caller: 'muse' })
   server = createModuleServer({ routes: [], handlers: {} }, { clientDoor: createClientDoor(door, { schema: SCHEMA, database: () => spyPool }) })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -121,30 +123,33 @@ test('las claves: se enseñan una vez, en la base solo queda la huella, se lista
   assert.match(keys.one.key, /^[A-Za-z0-9_-]{43}$/); assert.match(keys.one.id, /^[0-9a-f]{12}$/)
   assert.equal(keys.one.id, sha256(keys.one.key).slice(0, 12))
   const stored = await sql<{ key_hash: Buffer }>(ownerUrl, 'SELECT key_hash FROM base_client_keys')
-  assert.equal(stored.rows.length, 3)
+  assert.equal(stored.rows.length, 4)
   assert.ok(stored.rows.every(row => row.key_hash.length === 32))
   assert.ok(stored.rows.some(row => row.key_hash.toString('hex') === sha256(keys.one.key)))
   const dump = JSON.stringify((await sql(ownerUrl, 'SELECT * FROM base_client_keys')).rows)
   for (const { key } of Object.values(keys)) assert.ok(!dump.includes(key), 'la clave no está en la base')
   const listed = await listClientKeys(ownerUrl, SCHEMA)
-  assert.deepEqual(listed.map(({ id, tenant, company }) => ({ id, tenant, company })), [keys.one, keys.two, keys.retired].map(({ id }, i) => ({ id, tenant: 'demo', company: i === 1 ? '2' : '1' })))
+  assert.deepEqual(listed.map(({ created_at: _, ...row }) => row), [
+    { id: keys.one.id, tenant: 'demo', company: '1', caller: 'whatsapp', verifies_phone: true }, { id: keys.two.id, tenant: 'demo', company: '2', caller: 'whatsapp', verifies_phone: true },
+    { id: keys.muse.id, tenant: 'demo', company: '1', caller: 'muse', verifies_phone: false }, { id: keys.retired.id, tenant: 'demo', company: '1', caller: 'muse', verifies_phone: false },
+  ])
   assert.ok(!JSON.stringify(listed).includes(keys.one.key))
   // Antes de retirarla, entra; después, 401.
   assert.equal((await ask(keys.retired.key, MUSE(), 'door_cases_products')).status, 200)
   assert.deepEqual(await revokeClientKey(ownerUrl, SCHEMA, keys.retired.id), { tenant: 'demo', company: '1' })
   await assert.rejects(revokeClientKey(ownerUrl, SCHEMA, keys.retired.id), (e: unknown) => e instanceof ClientKeyError && e.reason === 'not_found')
   await assert.rejects(revokeClientKey(ownerUrl, SCHEMA, 'x'), (e: unknown) => e instanceof ClientKeyError && e.reason === 'usage')
-  for (const [tenant, company] of [['Demo', '1'], ['demo', ''], ['demo', '1 2'], ['demo-', '1']]) {
-    await assert.rejects(createClientKey(ownerUrl, SCHEMA, tenant, company), (e: unknown) => e instanceof ClientKeyError && e.reason === 'usage', `${tenant}/${company}`)
+  for (const [tenant, company, caller] of [['Demo', '1', 'muse'], ['demo', '', 'muse'], ['demo', '1 2', 'muse'], ['demo-', '1', 'muse'], ['demo', '1', ''], ['demo', '1', 'Muse'], ['demo', '1', 'x'.repeat(41)]]) {
+    await assert.rejects(createClientKey(ownerUrl, SCHEMA, { tenant, company, caller }), (e: unknown) => e instanceof ClientKeyError && e.reason === 'usage', `${tenant}/${company}/${caller}`)
   }
-  await assert.rejects(createClientKey(ownerUrl, 'door_none_yet', 'demo', '1'), (e: unknown) => e instanceof ClientKeyError && e.reason === 'not_migrated')
+  await assert.rejects(createClientKey(ownerUrl, 'door_none_yet', { tenant: 'demo', company: '1', caller: 'muse' }), (e: unknown) => e instanceof ClientKeyError && e.reason === 'not_migrated')
 })
 
 test('clave ausente, falsa o retirada: 401 y no se consulta nada más', async () => {
   for (const [label, key, expected] of [
     ['ausente', null, []], ['sin forma de clave', 'falsa', []],
-    ['falsa', 'f'.repeat(43), ['SELECT tenant_id, company_id FROM base_client_keys WHERE key_hash = $1']],
-    ['retirada', keys.retired.key, ['SELECT tenant_id, company_id FROM base_client_keys WHERE key_hash = $1']],
+    ['falsa', 'f'.repeat(43), ['SELECT tenant_id, company_id, verifies_phone FROM base_client_keys WHERE key_hash = $1']],
+    ['retirada', keys.retired.key, ['SELECT tenant_id, company_id, verifies_phone FROM base_client_keys WHERE key_hash = $1']],
   ] as const) {
     for (const [headers, name] of [[PHONE('+447700900123'), 'door_cases_my_orders'], [MUSE(), 'door_cases_my_requests'], [MUSE(), 'door_cases_products']] as const) {
       statements.length = 0
@@ -153,6 +158,19 @@ test('clave ausente, falsa o retirada: 401 y no se consulta nada más', async ()
       assert.deepEqual(statements, expected, `${label}: ni candidatos, ni consulta, ni transacción`)
     }
   }
+})
+
+test('la clave de Muse no puede afirmar un teléfono: 403 y no se consulta nada más; con lo suyo, contesta', async () => {
+  for (const headers of [PHONE('+447700900123'), MUSE_PHONE('+447700900123')]) {
+    for (const name of ['door_cases_my_orders', 'door_cases_my_requests', 'door_cases_products']) {
+      statements.length = 0
+      const reply = await ask(keys.muse.key, headers, name)
+      assert.equal(reply.status, 403, name); assert.equal(reply.body.error, 'phone_not_allowed')
+      assert.deepEqual(statements, ['SELECT tenant_id, company_id, verifies_phone FROM base_client_keys WHERE key_hash = $1'], name)
+    }
+  }
+  assert.deepEqual((await ask(keys.muse.key, MUSE(), 'door_cases_my_requests')).answer, { requests: ['quote for a door'] })
+  assert.deepEqual((await ask(keys.muse.key, MUSE(), 'door_cases_my_orders')).answer, { identified: false })
 })
 
 test('la clave de una empresa no ve los datos de otra, ni encuentra a sus clientes', async () => {
@@ -215,12 +233,12 @@ test('el rol de ejecución solo lee las claves y el historial de la base: no pue
   const runtime = new pg.Client({ connectionString: runtimeUrl, options: `-c search_path=${SCHEMA}` })
   await runtime.connect()
   try {
-    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_client_keys')).rows[0].n, 2)
-    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_migrations')).rows[0].n, 1)
+    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_client_keys')).rows[0].n, 3)
+    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_migrations')).rows[0].n, 2)
     for (const text of [
       "INSERT INTO base_client_keys(key_hash, tenant_id, company_id) VALUES (sha256('mine'::bytea), 'demo', '1')",
-      "UPDATE base_client_keys SET company_id = '2'", 'DELETE FROM base_client_keys', 'TRUNCATE base_client_keys',
-      "INSERT INTO base_migrations(version, name, checksum, duration_ms) VALUES (2, 'x', repeat('a', 64), 0)", "UPDATE base_migrations SET name = 'x'", 'DELETE FROM base_migrations',
+      "UPDATE base_client_keys SET company_id = '2'", 'UPDATE base_client_keys SET verifies_phone = true', 'DELETE FROM base_client_keys', 'TRUNCATE base_client_keys',
+      "INSERT INTO base_migrations(version, name, checksum, duration_ms) VALUES (3, 'x', repeat('a', 64), 0)", "UPDATE base_migrations SET name = 'x'", 'DELETE FROM base_migrations',
       'ALTER TABLE base_client_keys DISABLE ROW LEVEL SECURITY', 'DROP POLICY base_client_keys_read ON base_client_keys',
     ]) await assert.rejects(runtime.query(text), (e: unknown) => (e as { code?: string }).code === '42501' || /must be owner/.test((e as Error).message), text)
     // Sus tablas del dominio siguen como antes: lee, inserta y actualiza.
@@ -241,7 +259,7 @@ test('/readyz con entrada de clientes comprueba también el historial de la base
   // Sin entrada de clientes, /readyz es el de siempre: no mira el historial de la base.
   assert.equal((await createDiagnostics({ key: 'x', schema: 'door_unmigrated', migrations, databaseUrl: () => runtimeUrl }).readyz.GET(new Request('http://m/readyz'), {})).status, 200)
   // Una migración de la base que cambió: no está listo.
-  const changed = [{ ...BASE_MIGRATIONS[0], checksum: 'e'.repeat(64) }]
+  const changed = [{ ...BASE_MIGRATIONS[0], checksum: 'e'.repeat(64) }, ...BASE_MIGRATIONS.slice(1)]
   assert.equal(await status(SCHEMA, changed), 503)
   await assert.rejects(migrate({ ownerUrl, runtimeRole, schema: SCHEMA, migrations, baseMigrations: changed }), (e: unknown) => e instanceof MigrationError && e.reason === 'checksum' && e.history === 'base')
 })
@@ -249,12 +267,12 @@ test('/readyz con entrada de clientes comprueba también el historial de la base
 test('una base más nueva (con una migración de la base que esta versión no conoce): migrate la tolera y /readyz sigue listo', async () => {
   const schema = 'door_newer'
   const sql2 = 'CREATE TABLE base_future (id int PRIMARY KEY);'
-  const newer = [...BASE_MIGRATIONS, { version: 2, name: 'future', file: 'base/0002_future.sql', sql: sql2, checksum: sha256(sql2) }]
+  const newer = [...BASE_MIGRATIONS, { version: 3, name: 'future', file: 'base/0003_future.sql', sql: sql2, checksum: sha256(sql2) }]
   const first = await migrate({ ownerUrl, runtimeRole, schema, migrations, baseMigrations: newer })
-  assert.deepEqual(first.base?.applied.map(m => m.version), [1, 2])
+  assert.deepEqual(first.base?.applied.map(m => m.version), [1, 2, 3])
   // La versión anterior de la base: no aplica nada, no falla, y su /readyz está listo.
   const older = await migrate({ ownerUrl, runtimeRole, schema, migrations, baseMigrations: BASE_MIGRATIONS })
-  assert.deepEqual(older.base, { applied: [], alreadyApplied: 2 }); assert.deepEqual(older.applied, [])
+  assert.deepEqual(older.base, { applied: [], alreadyApplied: 3 }); assert.deepEqual(older.applied, [])
   const readyz = await createDiagnostics({ key: 'x', schema, migrations, baseMigrations: BASE_MIGRATIONS, databaseUrl: () => runtimeUrl }).readyz.GET(new Request('http://m/readyz'), {})
   assert.equal(readyz.status, 200)
   // Las tablas de la base que crea una migración nueva también quedan de solo lectura para el rol de ejecución.

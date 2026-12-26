@@ -34,16 +34,18 @@ Desde esta carpeta (solo hacen falta Node 24 y Docker; sin preguntas y con una l
 
 Solo un módulo arrancado a la vez: todos usan los puertos 7160 a 7163.
 
-Las claves de la entrada de clientes las gestiona el operador, con el rol propietario, dentro del contenedor del
-módulo (en local, con `npm run up` en marcha y desde esta carpeta):
+Las claves de la entrada de clientes las gestiona el operador, con el rol propietario, que solo lleva el servicio
+`migrate` (en local, con `npm run up` en marcha y desde esta carpeta):
 
 | Orden | Qué hace |
 | --- | --- |
-| `docker compose --env-file .dvi/local.env exec module node server.cjs client-key create --tenant demo --company 1` | Una clave para esa empresa. Sale una vez en la línea JSON (`key`); en la base solo queda su huella |
-| `… client-key list` | Las claves que hay: `id`, instancia, empresa y alta (nunca la clave) |
+| `docker compose --env-file .dvi/local.env run --rm migrate node server.cjs client-key create --tenant demo --company 1 --caller muse` | Una clave para esa empresa y ese conector. Sale una vez en la línea JSON (`key`); en la base solo queda su huella |
+| `… client-key create … --caller whatsapp --verifies phone` | Lo mismo, y además la entrada le cree cuando dice que un teléfono está verificado. Solo para el conector que lo comprueba |
+| `… client-key list` | Las claves que hay: `id`, instancia, empresa, quién llama, si puede afirmar teléfonos y alta (nunca la clave) |
 | `… client-key revoke --id <id>` | La retira: desde ese momento, `401` |
 
-En el servidor es lo mismo con `docker compose -p <proyecto> --project-directory /opt/<proyecto> exec module node server.cjs client-key …`.
+En el servidor es lo mismo con `docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrate node server.cjs client-key …`
+y `DVI_IMAGE` con la imagen en marcha. No le pongas `DATABASE_OWNER_URL` al servicio `module`: es el que atiende peticiones.
 La clave se entrega a quien configura el conector, por un canal seguro, y no se guarda en
 git ni en ningún otro sitio.
 
@@ -103,8 +105,12 @@ git ni en ningún otro sitio.
   de un cliente solo va en una `customer`, con la referencia que da la base.
 
   Las consultas `customer` necesitan `customerCandidates`, que devuelve los clientes que podrían tener ese teléfono,
-  con su referencia y el teléfono tal como lo apuntó el negocio. La base compara el número entero, con su prefijo, y
+  con su referencia y el teléfono tal como lo apuntó el negocio. Recibe solo las seis últimas cifras. La base compara el número entero, con su prefijo, y
   exige un solo cliente. Un teléfono guardado sin prefijo internacional no identifica a nadie.
+
+  **Guarda los teléfonos con su prefijo, y no adivines el país.** La pantalla se lo pide a quien apunta el teléfono, y
+  `normalizePhone` (de `@dvi-base/module`) lo deja en su forma internacional o dice que falta algo. No completes el
+  prefijo por tu cuenta en `customerCandidates`: enseñarías a uno los datos de otro.
 
   Un nombre, un teléfono o un código que lleguen en los argumentos nunca identifican a nadie: no declares argumentos
   para eso. Una consulta `anyone` no devuelve nada personal.

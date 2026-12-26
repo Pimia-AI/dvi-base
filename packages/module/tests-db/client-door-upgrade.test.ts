@@ -7,6 +7,9 @@
  * historial y deja el del módulo como estaba. 3. La anterior sigue lista sobre la base ya actualizada y dice la misma
  * versión. 4. Si al volver atrás se pasa su `migrate` (concede INSERT y UPDATE en todo el esquema), el rol de
  * ejecución sigue sin poder escribir las tablas de la base, y la nueva vuelve a estar lista.
+ *
+ * La segunda prueba hace lo mismo desde la primera base que tenía entrada de clientes (`FIRST_DOOR_BASE`): las claves que
+ * ya estaban repartidas siguen valiendo, sin nombre y sin poder afirmar teléfonos, también al volver atrás.
  */
 import { test, before, after } from 'node:test'
 import { spawnSync } from 'node:child_process'
@@ -21,51 +24,69 @@ const ownerUrl = process.env.TEST_PG_OWNER_URL!, runtimeUrl = process.env.TEST_P
 assert.ok(ownerUrl && runtimeUrl, 'Ejecuta con `npm run test:db`')
 /** `main` justo antes de la entrada de clientes. */
 const PREVIOUS_BASE = '42f0dd5bec41a27200d1ae73eba7a2ea5ca5f293'
+/** La primera con entrada de clientes, con las claves sin nombre. */
+const FIRST_DOOR_BASE = '4b4130cec1caf3b07004b4e011ec728a9f370999'
 const REPO = resolve(import.meta.dirname, '..', '..', '..')
 const COMMIT = 'f'.repeat(40), SCHEMA = 'upgrade_probe'
 const root = mkdtempSync(join(tmpdir(), 'dvi-door-upgrade-'))
 const OLD = join(root, 'old', 'server.cjs'), NEW = join(root, 'new', 'server.cjs')
+const DOOR_SCHEMA = 'upgrade_door', FIRST_DOOR = join(root, 'first-door', 'server.cjs'), NEW_DOOR = join(root, 'new', 'door.cjs')
 let env: Record<string, string | undefined> = {}
 
 /** El mismo módulo (sus migraciones: las del módulo de ejemplo) contra una base u otra; el nuevo declara una consulta. */
-const entry = (base: string, door: boolean) => `import { readManifest, startModule } from ${JSON.stringify(base)}
-const manifest = readManifest({ owner: 'dvi-base', key: 'upgrade-probe', name: 'Prueba de actualización', schema: '${SCHEMA}' })
-startModule({ manifest, routes: [], handlers: {}${door ? `, clientDoor: { queries: [{ name: '${SCHEMA}_status', audience: 'anyone', description: 'Whether the app is connected.', run: async () => ({ connected: true }) }] }` : ''} })
+const entry = (base: string, door: boolean, schema = SCHEMA) => `import { readManifest, startModule } from ${JSON.stringify(base)}
+const manifest = readManifest({ owner: 'dvi-base', key: 'upgrade-probe', name: 'Prueba de actualización', schema: '${schema}' })
+startModule({ manifest, routes: [], handlers: {}${door ? `, clientDoor: { queries: [{ name: '${schema}_status', audience: 'anyone', description: 'Whether the app is connected.', run: async () => ({ connected: true }) }] }` : ''} })
 `
 
 before(async () => {
-  const exists = spawnSync('git', ['-C', REPO, 'cat-file', '-e', `${PREVIOUS_BASE}^{commit}`])
-  assert.equal(exists.status, 0, `Falta el commit ${PREVIOUS_BASE} (la base anterior): hace falta el historial completo (git fetch --unshallow)`)
-  // La base anterior, tal cual estaba, con los paquetes de este repo (`pg`) a mano.
-  const oldDir = join(root, 'old')
-  mkdirSync(oldDir, { recursive: true })
-  const archive = spawnSync('sh', ['-c', `git -C "${REPO}" archive ${PREVIOUS_BASE} packages/module/src | tar -x -C "${oldDir}"`], { encoding: 'utf8' })
-  assert.equal(archive.status, 0, archive.stderr)
-  symlinkSync(join(REPO, 'node_modules'), join(oldDir, 'node_modules'), 'dir')
-  writeFileSync(join(oldDir, 'entry.ts'), entry('./packages/module/src/index.ts', false))
+  // Las bases anteriores, tal cual estaban, con los paquetes de este repo (`pg`) a mano.
+  const past = (name: string, commit: string, code: string) => {
+    const exists = spawnSync('git', ['-C', REPO, 'cat-file', '-e', `${commit}^{commit}`])
+    assert.equal(exists.status, 0, `Falta el commit ${commit} (una base anterior): hace falta el historial completo (git fetch --unshallow)`)
+    const dir = join(root, name)
+    mkdirSync(dir, { recursive: true })
+    const archive = spawnSync('sh', ['-c', `git -C "${REPO}" archive ${commit} packages/module/src | tar -x -C "${dir}"`], { encoding: 'utf8' })
+    assert.equal(archive.status, 0, archive.stderr)
+    symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'), 'dir')
+    writeFileSync(join(dir, 'entry.ts'), code)
+    return join(dir, 'entry.ts')
+  }
+  const oldEntry = past('old', PREVIOUS_BASE, entry('./packages/module/src/index.ts', false))
+  const firstDoorEntry = past('first-door', FIRST_DOOR_BASE, entry('./packages/module/src/index.ts', true, DOOR_SCHEMA))
   mkdirSync(join(root, 'new'))
   writeFileSync(join(root, 'new', 'entry.ts'), entry(join(REPO, 'packages', 'module', 'src', 'index.ts'), true))
-  await Promise.all([buildBundle(join(oldDir, 'entry.ts'), OLD, 'production'), buildBundle(join(root, 'new', 'entry.ts'), NEW, 'production')])
+  writeFileSync(join(root, 'new', 'door.ts'), entry(join(REPO, 'packages', 'module', 'src', 'index.ts'), true, DOOR_SCHEMA))
+  await Promise.all([buildBundle(oldEntry, OLD, 'production'), buildBundle(join(root, 'new', 'entry.ts'), NEW, 'production'),
+    buildBundle(firstDoorEntry, FIRST_DOOR, 'production'), buildBundle(join(root, 'new', 'door.ts'), NEW_DOOR, 'production')])
   // De verdad dos bases distintas: la anterior no sabe nada de la entrada de clientes.
   assert.ok(!readFileSync(OLD, 'utf8').includes('base_client_keys')); assert.ok(readFileSync(NEW, 'utf8').includes('base_client_keys'))
+  assert.ok(!readFileSync(FIRST_DOOR, 'utf8').includes('verifies_phone')); assert.ok(readFileSync(NEW_DOOR, 'utf8').includes('verifies_phone'))
   env = { PATH: process.env.PATH, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', BUILD_REVISION: COMMIT,
     PIMIA_BASE_URL: 'https://{tenant}.pimia.test.invalid', DATABASE_URL: runtimeUrl, MIGRATIONS_DIR }
 })
 after(() => rmSync(root, { recursive: true, force: true }))
 
-const migrateWith = (bundle: string) => {
-  const result = spawnSync(process.execPath, [bundle, 'migrate'], { env: { ...env, DATABASE_OWNER_URL: ownerUrl } as NodeJS.ProcessEnv, encoding: 'utf8' })
+const migrateWith = (bundle: string) => runWith(bundle, 'migrate')
+function runWith(bundle: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, [bundle, ...args], { env: { ...env, DATABASE_OWNER_URL: ownerUrl } as NodeJS.ProcessEnv, encoding: 'utf8' })
   return { code: result.status, lines: result.stdout.trim().split('\n').filter(Boolean).map(line => JSON.parse(line)), output: result.stdout + result.stderr }
 }
 /** Arranca una versión, lee `/readyz` y `/api/version`, y la para. */
 async function observe(bundle: string): Promise<{ ready: number; version: unknown }> {
+  return running(bundle, async origin => {
+    const ready = await fetch(`${origin}/readyz`)
+    const version = await fetch(`${origin}/api/version`)
+    return { ready: ready.status, version: await version.json() }
+  })
+}
+/** Arranca una versión, hace algo con ella y la para. */
+async function running<T>(bundle: string, work: (origin: string) => Promise<T>): Promise<T> {
   const port = await unusedPort()
   const instance: Instance = server({ ...env, PORT: String(port) }, bundle)
   try {
     assert.equal(await live(port), true, instance.output())
-    const ready = await fetch(`http://127.0.0.1:${port}/readyz`)
-    const version = await fetch(`http://127.0.0.1:${port}/api/version`)
-    return { ready: ready.status, version: await version.json() }
+    return await work(`http://127.0.0.1:${port}`)
   } finally { await instance.stop() }
 }
 async function sql<T extends pg.QueryResultRow>(url: string, text: string, params: unknown[] = []) {
@@ -89,11 +110,11 @@ test('una base con el módulo ya migrado se actualiza bien, y la imagen anterior
   const upgraded = migrateWith(NEW)
   assert.equal(upgraded.code, 0, upgraded.output)
   assert.deepEqual(upgraded.lines, [
-    { step: 'base_migrations', status: 'ok', schema: SCHEMA, applied: ['0001_client_keys'], already_applied: 0 },
+    { step: 'base_migrations', status: 'ok', schema: SCHEMA, applied: ['0001_client_keys', '0002_client_key_callers'], already_applied: 0 },
     { step: 'migrations', status: 'ok', schema: SCHEMA, applied: [], already_applied: 1 },
   ])
   assert.deepEqual((await sql(ownerUrl, 'SELECT version, name FROM migrations ORDER BY version')).rows, [{ version: 1, name: 'notes' }])
-  assert.deepEqual((await sql(ownerUrl, 'SELECT version, name FROM base_migrations ORDER BY version')).rows, [{ version: 1, name: 'client_keys' }])
+  assert.deepEqual((await sql(ownerUrl, 'SELECT version, name FROM base_migrations ORDER BY version')).rows, [{ version: 1, name: 'client_keys' }, { version: 2, name: 'client_key_callers' }])
   assert.deepEqual((await sql(ownerUrl, 'SELECT title FROM notes')).rows, [{ title: 'Antes de actualizar' }])
   // /api/version de la nueva dice lo mismo que la anterior (el DVI lo lee).
   assert.deepEqual(await observe(NEW), { ready: 200, version: VERSION })
@@ -123,4 +144,24 @@ test('una base con el módulo ya migrado se actualiza bien, y la imagen anterior
   assert.equal(migrateWith(NEW).code, 0)
   const revoked = await sql<{ insert: boolean }>(ownerUrl, `SELECT has_table_privilege($1, 'upgrade_probe.base_client_keys', 'INSERT') AS insert`, [decodeURIComponent(new URL(runtimeUrl).username)])
   assert.deepEqual(revoked.rows, [{ insert: false }])
+})
+
+test('las claves repartidas con la primera entrada de clientes siguen valiendo, sin nombre y sin poder afirmar teléfonos', { timeout: 120_000 }, async () => {
+  const status = (bundle: string, key: string, verification: string) => running(bundle, async origin => (await fetch(`${origin}/mcp`, {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'contact-verification': verification, 'contact-address': `muse:${'a1'.repeat(16)}`, 'contact-phone': '+447700900123' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: `${DOOR_SCHEMA}_status`, arguments: {} } }),
+  })).status)
+  // 1. Con la primera: una clave como las que ya hay en los servidores.
+  assert.equal(migrateWith(FIRST_DOOR).code, 0)
+  const { id, key } = runWith(FIRST_DOOR, 'client-key', 'create', '--tenant', 'demo', '--company', '1').lines[0]
+  assert.equal(await status(FIRST_DOOR, key, 'app_connection'), 200)
+  // 2. La nueva migra encima: la clave sigue, sin nombre, y afirmar un teléfono con ella ya no vale.
+  assert.deepEqual(migrateWith(NEW_DOOR).lines[0], { step: 'base_migrations', status: 'ok', schema: DOOR_SCHEMA, applied: ['0002_client_key_callers'], already_applied: 1 })
+  const [row] = runWith(NEW_DOOR, 'client-key', 'list').lines[0].keys
+  assert.deepEqual({ ...row, created_at: undefined }, { id, tenant: 'demo', company: '1', caller: null, verifies_phone: false, created_at: undefined })
+  assert.equal(await status(NEW_DOOR, key, 'app_connection'), 200); assert.equal(await status(NEW_DOOR, key, 'phone'), 403)
+  // 3. Volver atrás: la imagen anterior está lista sobre la base ya actualizada, su migrate no falla y la clave vale.
+  assert.equal((await observe(FIRST_DOOR)).ready, 200)
+  assert.deepEqual(migrateWith(FIRST_DOOR).lines[0], { step: 'base_migrations', status: 'ok', schema: DOOR_SCHEMA, applied: [], already_applied: 2 })
+  assert.equal(await status(FIRST_DOOR, key, 'app_connection'), 200)
 })

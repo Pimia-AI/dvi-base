@@ -9,13 +9,11 @@ export { createModuleServer, healthz, MAX_BODY_BYTES, type Handler, type Handler
 export { startModule, CANCELLED, type StartOptions } from './start'
 export { readManifest, SCOPE, type Manifest, type Screen } from './manifest'
 export { modulePool, closeModulePool, configureStore, scopeOf, isUniqueViolation, type Scope } from './store'
-export { readMigrations, migrate, readApplied, checkHistory, MigrationError, sha256, BASE_HISTORY, type Migration, type AppliedMigration, type HistoryResult, type MigrateResult, type MigrateOptions } from './migrations'
-export { BASE_MIGRATIONS } from './base-migrations'
+export { readMigrations, migrate, readApplied, checkHistory, MigrationError, sha256, type Migration, type AppliedMigration, type HistoryResult, type MigrateResult, type MigrateOptions } from './migrations'
 export { createDiagnostics, type DiagnosticsOptions } from './diagnostics'
 export { loadUi, readHostOrigins, frameAncestors, type Ui } from './ui'
 export {
-  createClientDoor, checkClientDoor, identifyClient, normalizePhone, ClientDoorError, MAX_CLIENT_QUERIES, MAX_ANSWER_BYTES,
-  type ClientDoor, type ClientQuery, type ClientAudience, type ClientAnswer, type ClientQueryArgument, type ClientDatabase, type ClientIdentity,
-  type AnyoneContext, type ConnectionContext, type CustomerContext, type CustomerCandidate, type CandidatesContext, type ClientDoorOptions,
+  checkClientDoor, normalizePhone, ClientDoorError, MAX_CLIENT_QUERIES, MAX_ANSWER_BYTES,
+  type ClientDoor, type ClientQuery, type ClientAudience, type ClientAnswer, type ClientQueryArgument, type ClientDatabase,
+  type AnyoneContext, type ConnectionContext, type CustomerContext, type CustomerCandidate, type CandidatesContext,
 } from './client-door'
-export { createClientKey, listClientKeys, revokeClientKey, ClientKeyError, type ClientKeyRow } from './client-keys'

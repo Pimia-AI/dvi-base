@@ -7,15 +7,22 @@ import type { Manifest } from './manifest'
  * Las claves de la entrada de clientes, del lado del operador del servidor: `node server.cjs client-key …`, con el rol
  * propietario (`DATABASE_OWNER_URL`), como `migrate`. El rol de ejecución solo las lee.
  *
- *   client-key create --tenant <instancia> --company <empresa>   una clave nueva para esa empresa; se enseña esta vez y no más
- *   client-key list                                               las claves que hay: id, instancia, empresa y alta (nunca la clave)
- *   client-key revoke --id <id>                                    la retira: desde ese momento, 401
+ *   client-key create --tenant <instancia> --company <empresa> --caller <quién llama> [--verifies phone]
+ *                                una clave nueva para esa empresa; se enseña esta vez y no más
+ *   client-key list              las claves que hay: id, instancia, empresa, quién llama, si puede afirmar teléfonos y alta
+ *                                (nunca la clave)
+ *   client-key revoke --id <id>  la retira: desde ese momento, 401
+ *
+ * `--caller` es el nombre del conector (`muse`, `whatsapp`): sirve para saber cuál retirar. `--verifies phone` es solo
+ * para el conector que comprueba de verdad de quién es el teléfono: con esa clave, la entrada le cree.
  *
  * La clave son 32 bytes aleatorios en base64url. En la base solo queda su huella SHA-256; su `id` son las 12 primeras
  * cifras hexadecimales de esa huella, que no sirven para entrar. Una línea JSON por orden; código 0 si fue bien.
  */
-export interface ClientKeyRow { id: string; tenant: string; company: string; created_at: string }
+export interface ClientKeyRow { id: string; tenant: string; company: string; caller: string | null; verifies_phone: boolean; created_at: string }
+export interface NewClientKey { tenant: string; company: string; caller: string; verifiesPhone?: boolean }
 const COMPANY = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
+const CALLER = /^[a-z0-9][a-z0-9-]{0,39}$/
 const KEY_ID = /^[0-9a-f]{12}$/
 const keyId = (hash: Buffer) => hash.toString('hex').slice(0, 12)
 
@@ -37,18 +44,19 @@ export class ClientKeyError extends Error {
 }
 
 /** Una clave nueva para una empresa de una instancia. Devuelve la clave (la única vez) y su id. */
-export async function createClientKey(ownerUrl: string, schema: string, tenant: string, company: string): Promise<{ id: string; key: string }> {
+export async function createClientKey(ownerUrl: string, schema: string, { tenant, company, caller, verifiesPhone = false }: NewClientKey): Promise<{ id: string; key: string }> {
   if (!TENANT_SLUG.test(tenant)) throw new ClientKeyError('usage', '--tenant es el slug de la instancia (minúsculas, cifras y guiones)')
   if (!COMPANY.test(company)) throw new ClientKeyError('usage', '--company es el id de la empresa en Pimia (letras, cifras, _ . -; 64 como mucho)')
+  if (!CALLER.test(caller)) throw new ClientKeyError('usage', '--caller es el nombre de quien llama (minúsculas, cifras y guiones; 40 como mucho)')
   const key = randomBytes(32).toString('base64url'), hash = hashClientKey(key)
-  await withOwner(ownerUrl, schema, (client, table) => client.query(`INSERT INTO ${table}(key_hash, tenant_id, company_id) VALUES ($1, $2, $3)`, [hash, tenant, company]))
+  await withOwner(ownerUrl, schema, (client, table) => client.query(`INSERT INTO ${table}(key_hash, tenant_id, company_id, caller, verifies_phone) VALUES ($1, $2, $3, $4, $5)`, [hash, tenant, company, caller, verifiesPhone]))
   return { id: keyId(hash), key }
 }
 
 export async function listClientKeys(ownerUrl: string, schema: string): Promise<ClientKeyRow[]> {
   return withOwner(ownerUrl, schema, async (client, table) => {
-    const { rows } = await client.query<{ key_hash: Buffer; tenant_id: string; company_id: string; created_at: Date }>(`SELECT key_hash, tenant_id, company_id, created_at FROM ${table} ORDER BY created_at, key_hash`)
-    return rows.map(row => ({ id: keyId(row.key_hash), tenant: row.tenant_id, company: row.company_id, created_at: row.created_at.toISOString() }))
+    const { rows } = await client.query<{ key_hash: Buffer; tenant_id: string; company_id: string; caller: string | null; verifies_phone: boolean; created_at: Date }>(`SELECT key_hash, tenant_id, company_id, caller, verifies_phone, created_at FROM ${table} ORDER BY created_at, key_hash`)
+    return rows.map(row => ({ id: keyId(row.key_hash), tenant: row.tenant_id, company: row.company_id, caller: row.caller, verifies_phone: row.verifies_phone, created_at: row.created_at.toISOString() }))
   })
 }
 
@@ -80,11 +88,11 @@ export async function runClientKeyCommand(manifest: Manifest, env: Environment, 
   const options: Record<string, string> = {}
   for (let i = 0; i < rest.length; i += 2) {
     const flag = rest[i], value = rest[i + 1]
-    if (!/^--(tenant|company|id)$/.test(flag) || value === undefined || value.startsWith('--')) options.invalid = flag
+    if (!/^--(tenant|company|caller|verifies|id)$/.test(flag) || value === undefined || value.startsWith('--')) options.invalid = flag
     else options[flag.slice(2)] = value
   }
   const usage = () => {
-    line({ status: 'error', reason: 'usage', message: 'Uso: client-key create --tenant <instancia> --company <empresa> | client-key list | client-key revoke --id <id>' })
+    line({ status: 'error', reason: 'usage', message: 'Uso: client-key create --tenant <instancia> --company <empresa> --caller <quién llama> [--verifies phone] | client-key list | client-key revoke --id <id>' })
     return 2
   }
   if (options.invalid !== undefined) return usage()
@@ -94,9 +102,10 @@ export async function runClientKeyCommand(manifest: Manifest, env: Environment, 
     return 1
   }
   try {
-    if (action === 'create' && options.tenant && options.company && !options.id) {
-      const { id, key } = await createClientKey(ownerUrl, manifest.schema, options.tenant, options.company)
-      line({ status: 'ok', action, id, tenant: options.tenant, company: options.company, key, message: 'Guarda la clave ahora: no se vuelve a enseñar. En la base solo queda su huella.' })
+    if (action === 'create' && options.tenant && options.company && options.caller && !options.id && [undefined, 'phone'].includes(options.verifies)) {
+      const { tenant, company, caller } = options, verifiesPhone = options.verifies === 'phone'
+      const { id, key } = await createClientKey(ownerUrl, manifest.schema, { tenant, company, caller, verifiesPhone })
+      line({ status: 'ok', action, id, tenant, company, caller, verifies_phone: verifiesPhone, key, message: 'Guarda la clave ahora: no se vuelve a enseñar. En la base solo queda su huella.' })
     } else if (action === 'list' && !Object.keys(options).length) {
       line({ status: 'ok', action, keys: await listClientKeys(ownerUrl, manifest.schema) })
     } else if (action === 'revoke' && options.id && Object.keys(options).length === 1) {
