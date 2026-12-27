@@ -10,7 +10,7 @@ export { startModule, CANCELLED, type StartOptions } from './start'
 export { readManifest, SCOPE, type Manifest, type Screen } from './manifest'
 export { modulePool, closeModulePool, configureStore, scopeOf, isUniqueViolation, type Scope } from './store'
 export { readMigrations, migrate, readApplied, checkHistory, MigrationError, sha256, type Migration, type AppliedMigration, type HistoryResult, type MigrateResult, type MigrateOptions } from './migrations'
-export { createDiagnostics, type DiagnosticsOptions } from './diagnostics'
+export { createDiagnostics, createIdentity, type DiagnosticsOptions } from './diagnostics'
 export { loadUi, readHostOrigins, frameAncestors, type Ui } from './ui'
 export {
   checkClientDoor, normalizePhone, ClientDoorError, MAX_CLIENT_QUERIES, MAX_ANSWER_BYTES,

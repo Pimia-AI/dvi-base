@@ -5,7 +5,7 @@ import pg from 'pg'
 import { databaseUrl, readModuleConfig, type Environment } from './config'
 import { createModuleServer, type BaseHandlers, type ModuleDefinition } from './server'
 import { closeModulePool, configureStore, modulePool } from './store'
-import { createDiagnostics } from './diagnostics'
+import { createDiagnostics, createIdentity } from './diagnostics'
 import { MigrationError, readMigrations, migrate, type Migration } from './migrations'
 import type { Manifest } from './manifest'
 import { loadUi, readHostOrigins } from './ui'
@@ -87,7 +87,7 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
     const session = { GET: (request: Request) => withModule(request, deps, async who => json({ data: who })) }
     // La entrada de clientes: si lo que declara el módulo no cumple, no arranca, y se dice qué falla (no lleva valores de configuración).
     const clientDoor = door ? createClientDoor(door, { schema: options.manifest.schema, database: modulePool, onFailure: doorFailure }) : undefined
-    server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, ...options.baseHandlers }, ui, clientDoor })
+    server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, moduleIdentity: createIdentity(options.manifest), ...options.baseHandlers }, ui, clientDoor })
   } catch (error) {
     if (error instanceof ClientDoorError) console.error(error.message)
     console.error(CANCELLED)
