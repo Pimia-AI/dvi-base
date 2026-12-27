@@ -150,15 +150,16 @@ devuelve sus condiciones. La base la convierte en dos herramientas y añade una 
 | `<esquema>_confirm_<nombre>` | Hace lo que se preparó. Recibe el `proposal_id`, las palabras del cliente y qué son (ver «El «sí» del cliente») |
 | `<esquema>_get_pending_proposal` | Lo preparado y sin confirmar en esta conversación (`pending`) y lo último confirmado (`last_result`) |
 
-Los nombres, los códigos y las reglas son los mismos que usa Boksia: un agente que sabe reservar en una app, sabe en otra.
+No es lo mismo que Boksia. Allí también se prepara y se confirma, con los mismos nombres, pero no se piden las palabras del
+cliente ni existe `not_accepted`, y la propuesta no dura solo un turno.
 
 **Al preparar**, la base ejecuta `run` de verdad, se queda con las condiciones y **lo deshace**. Así las condiciones son
 las reales, con todas las reglas del módulo, y no una estimación escrita aparte. La propuesta vale para el turno siguiente, y
 solo para ese (ver «El turno»).
 
-**Al confirmar**, mira primero las palabras del cliente y rechaza las que no son un «sí». Después vuelve a ejecutar `run` con
-los argumentos guardados. Si las condiciones ya no son las que vio el cliente, deshace y contesta `terms_changed`. Si son las
-mismas, guarda la operación y su resultado a la vez.
+**Al confirmar**, mira las palabras del cliente y rechaza las que no son un «sí» (el orden exacto, en «El «sí» del cliente»). Si
+valen, vuelve a ejecutar `run` con los argumentos guardados. Si las condiciones ya no son las que vio el cliente, deshace y
+contesta `terms_changed`. Si son las mismas, guarda la operación y su resultado a la vez.
 
 Lo que se garantiza:
 
@@ -168,15 +169,19 @@ Lo que se garantiza:
   turno solo se prepara una cosa (`proposal_same_turn`).
 - **Contesta a lo que acaba de ver.** Solo se confirma en el turno siguiente al que preparó. Si entre las condiciones y el
   «sí» hay otro mensaje, se prepara de nuevo.
-- **Una cifra suelta no confirma nada.** Tampoco lo que el propio agente dice que es un cambio o que no está claro
-  (`not_accepted`).
+- **Una cifra suelta no confirma nada.** Tampoco lo que el propio agente dice que es un cambio, un «sí» a otra cosa o algo que
+  no está claro (`not_accepted`).
 - **Hay una sola propuesta viva por cliente y conversación.** Preparar otra cosa en un turno posterior retira la
   anterior, también si se rechaza: un «sí» no puede caer en algo que el cliente ya había cambiado.
 - **La propuesta es de quien la pidió:** ese teléfono, en esa conversación, con esa empresa y para esa operación.
 
-Lo que **no** se garantiza: que el cliente dijera que sí. Sus palabras las copia el agente, y qué son (`words_are`) lo dice
-él. Baja mucho el fallo, pero no es una garantía: si se equivoca al decirlo, o copia unas palabras que no son, la base no lo
-sabe.
+Lo que **no** se garantiza:
+
+- **Que el cliente dijera que sí.** Sus palabras las copia el agente, y qué son (`words_are`) lo dice él. Baja mucho el fallo,
+  pero no es una garantía: si se equivoca al decirlo, o copia unas palabras que no son, la base no lo sabe.
+- **Que no se reserve lo que una persona del negocio ha negado por el chat.** Si le ha dicho al cliente que algo no puede ser,
+  pero en la aplicación sigue libre, el agente todavía lo reservó 2 veces de 53 al medirlo. Lo que el negocio no quiera dar
+  tiene que estar cerrado en la aplicación.
 
 ### El «sí» del cliente
 
@@ -186,16 +191,27 @@ sabe.
 | --- | --- |
 | `proposal_id` | La propuesta que se confirma |
 | `customer_words` | Las palabras del cliente que dicen que sí, copiadas tal cual: su mensaje o la parte que lo dice. 500 caracteres como mucho |
-| `words_are` | Qué son esas palabras: `yes` (acepta las condiciones como se le enseñaron), `change` (da otra hora, fecha, nombre o cantidad, en cifras o en letras) o `unclear` (cualquier otra cosa) |
+| `words_are` | Qué son esas palabras, uno de los cuatro valores de abajo |
 
-Valen como un «sí» solo si `words_are` es `yes` y en `customer_words` hay alguna letra o algún emoji. No cuentan la «h» que va
-detrás de una cifra, `º` ni `ª`. Así, «sí», «ok», «👍», «да» o «a las 11» pasan; «3», «10h», «10h30», «3º», «3️⃣», «¿?» o nada, no.
-Lo decide una función aparte, `isAcceptance`.
+| `words_are` | Cuándo |
+| --- | --- |
+| `yes` | Acepta estas condiciones, y el último mensaje del agente se las enseñó y le pidió que las confirmara |
+| `yes_to_something_else` | El último mensaje del agente no hizo eso: acepta otra cosa que le preguntó u ofreció |
+| `change` | Da otra hora, fecha, nombre o cantidad, en cifras o en letras |
+| `unclear` | Cualquier otra cosa |
+
+Valen como un «sí» solo si `words_are` es `yes` y en `customer_words` hay alguna letra o algún emoji. No cuentan los caracteres
+que no se ven, `º`, `ª`, «🔟», los relojes («🕙») ni «h», «hr», «hs» o «hrs» detrás de una cifra. Lo decide una función aparte,
+`isAcceptance`:
+
+- Pasan «sí», «ok», «👍», «❤️», «да» o «a las 11». También «diez», «10 am» y «nº 3», porque llevan letras: ahí solo queda lo
+  que diga `words_are`.
+- No pasan «3», «10h», «10h30», «10 hrs», «3º», «3️⃣», «🔟», «¿?» ni nada en blanco. «✓» tampoco: no es una letra ni un emoji.
 
 Si no valen, la respuesta es `not_accepted`: no se hace nada y se borra la propuesta viva de esa conversación, aunque el
 `proposal_id` viniera mal copiado. Una preparada en ese mismo turno no se borra nunca, porque el cliente todavía no la ha
-visto. La frase dice qué hacer según lo que sea `words_are`: preparar lo que quiere ahora, o preparar lo mismo y volver a
-preguntar. Se puede hacer en ese mismo turno.
+visto. La frase dice qué hacer según lo que sea `words_are`: preparar lo que quiere ahora, preparar lo mismo y volver a
+preguntar u ofrecer lo que sí se puede. Se puede hacer en ese mismo turno.
 
 Las cosas se miran en este orden:
 
@@ -236,13 +252,18 @@ cualquier otro posterior, la propuesta sin confirmar se borra al empezar, y desp
 - Un turno empieza con su primera petición: `tools/list` o una llamada a cualquiera de las herramientas de operaciones. Una
   llamada a una consulta del módulo no cuenta.
 - Un reintento (`Turn-Attempt`) es el mismo turno.
-- Las 2 horas de la propuesta (`expires_at`) son el máximo dentro de ese turno siguiente: si el cliente contesta más tarde,
-  `proposal_expired`.
+- Las 2 horas de la propuesta (`expires_at`) son el máximo dentro de ese turno siguiente. Si el cliente contesta más tarde,
+  `proposal_expired` o, si la limpieza de cada hora ya se la ha llevado, `proposal_not_found`.
 - El resultado de lo ya confirmado no depende de los turnos: vale un día.
 
 **Quien llama tiene que mandar el turno también en `tools/list`**, al empezar cada uno. Sin él, `tools/list` no ofrece las
 operaciones, aunque llamarlas con el turno sigue funcionando. Pero entonces la base no ve un turno en el que el agente no
 llame a ninguna herramienta de operaciones, y no lo cuenta: la propuesta seguiría viva un mensaje más.
+
+**Los turnos de una conversación van de uno en uno.** Quien llama no manda nada de un turno, tampoco `tools/list`, hasta que el
+anterior ha terminado, ni nada de uno anterior después de empezar el siguiente. Si no, un «sí» bueno puede quedarse en
+`proposal_not_found`: no se hace nada de más, pero hay que volver a preguntar. Y si al cliente le da tiempo a escribir otra vez
+antes de que se le conteste, y se quiere contestar a todo junto, es el mismo `Turn-Id` con un `Turn-Attempt` mayor.
 
 ### Las respuestas
 
@@ -293,8 +314,9 @@ await client.confirm('shop_confirm_booking', proposal_id) // con un «sí»
 ```
 
 `confirm` pone por la prueba las palabras del cliente y qué son. Para probar otras, `call` con los tres argumentos. Lo preparado
-solo se confirma en el turno siguiente; para contar uno en el que el agente solo habla, llama a `tools()` antes del próximo
-`nextMessage()`, como hace un conector.
+solo se confirma en el turno siguiente. El cliente de prueba cuenta los turnos como un conector, con `tools/list` al empezar
+cada uno: si hay otro `nextMessage()` en medio, la propuesta ya no vale, aunque en ese turno el agente solo consulte o no pida
+nada.
 
 Sin `phone`, pregunta como Muse: con una conexión y sin teléfono. Y si `run` falla, `call` lanza su error, que la entrada
 de verdad calla.

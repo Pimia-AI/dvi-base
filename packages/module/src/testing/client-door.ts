@@ -31,7 +31,7 @@ export interface TestClient {
   confirm(tool: string, proposalId: string): Promise<ClientAnswer>
   /**
    * El cliente escribe otra vez: empieza otro turno. Es el único en el que se puede confirmar lo que se preparó en el
-   * anterior. Un turno cuenta cuando se pide algo en él: si el agente solo habla, llama a `tools()`, como un conector.
+   * anterior. Cuentan todos, como con un conector: también uno en el que el agente solo consulta, o no pide nada.
    */
   nextMessage(): void
 }
@@ -41,11 +41,11 @@ export async function testClient({ door, schema, ownerUrl, pool, scope, phone }:
   let failure: unknown, turn = 1
   const handler = createClientDoor(door, { schema, database: () => pool, onFailure: error => { failure = error } })
   const identity: Record<string, string> = phone === undefined ? { 'contact-verification': 'app_connection' } : { 'contact-verification': 'phone', 'contact-phone': phone }
-  async function rpc(method: string, params?: unknown): Promise<Record<string, unknown>> {
+  async function rpc(now: number, method: string, params?: unknown): Promise<Record<string, unknown>> {
     failure = undefined
     const response = await handler(new Request('http://module.invalid/mcp', {
       method: 'POST',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', channel: 'test', 'contact-address': `test:${id}`, 'conversation-id': `test-${id}`, 'turn-id': `turn-${turn}`, ...identity },
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', channel: 'test', 'contact-address': `test:${id}`, 'conversation-id': `test-${id}`, 'turn-id': `turn-${now}`, ...identity },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     }), {})
     if (failure) throw failure
@@ -53,9 +53,20 @@ export async function testClient({ door, schema, ownerUrl, pool, scope, phone }:
     if (!body.result) throw new Error(`${method}: ${response.status} ${JSON.stringify(body.error)}`)
     return body.result
   }
-  const call: TestClient['call'] = async (tool, args = {}) => (await rpc('tools/call', { name: tool, arguments: args })).structuredContent as ClientAnswer
+  /**
+   * Como un conector: `tools/list` antes de la primera petición de cada turno, y en orden. Los turnos en los que no se ha
+   * pedido nada también lo mandan, justo antes que el siguiente. Dos llamadas a la vez esperan al mismo comienzo.
+   */
+  let started = 0, starting: Promise<void> = Promise.resolve()
+  const inTurn = async (method: string, params?: unknown): Promise<Record<string, unknown>> => {
+    const now = turn
+    starting = starting.catch(() => {}).then(async () => { while (started < now) { await rpc(started + 1, 'tools/list'); started += 1 } })
+    await starting
+    return rpc(now, method, params)
+  }
+  const call: TestClient['call'] = async (tool, args = {}) => (await inTurn('tools/call', { name: tool, arguments: args })).structuredContent as ClientAnswer
   return {
-    tools: async () => ((await rpc('tools/list')).tools as { name: string }[]).map(tool => tool.name),
+    tools: async () => ((await inTurn('tools/list')).tools as { name: string }[]).map(tool => tool.name),
     call,
     confirm: (tool, proposalId) => call(tool, { proposal_id: proposalId, customer_words: 'Sí', words_are: 'yes' }),
     nextMessage: () => { turn += 1 },

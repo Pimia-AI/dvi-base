@@ -8,7 +8,8 @@ import type { Scope } from './store'
  * Preparar y confirmar: cómo cambia algo en el módulo el **cliente** del negocio, hablando con un agente. El módulo
  * declara cada operación una vez, con una sola función (`run`) que la hace y devuelve sus condiciones; la base la
  * convierte en dos herramientas, `<esquema>_prepare_<nombre>` y `<esquema>_confirm_<nombre>`, más
- * `<esquema>_get_pending_proposal` para todas. Los nombres, los códigos y las reglas son los mismos que usa Boksia.
+ * `<esquema>_get_pending_proposal` para todas. Boksia también prepara y confirma, con los mismos nombres, pero allí no se
+ * piden las palabras del cliente ni existe `not_accepted`, y la propuesta no dura solo un turno.
  *
  * - **Preparar no cambia nada.** La base ejecuta `run` de verdad en una transacción, se queda con las condiciones y la
  *   deshace: así son las exactas, con todas las reglas del módulo. Guarda la propuesta para el turno siguiente.
@@ -93,7 +94,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
  * y su frase es para cuando en las palabras no hay ninguna letra ni ningún emoji.
  */
 const WORDS_ARE: Readonly<Record<string, { means: string; refusal: string }>> = {
-  yes: { means: 'they accept the terms as you showed them', refusal: 'Nothing was done and the proposal is gone: a number on its own is not a yes to the terms. Prepare again now with what they want, show them the terms and ask whether they confirm them.' },
+  yes: { means: 'they accept these terms, which your last message showed them and asked them to confirm', refusal: 'Nothing was done and the proposal is gone: a number on its own is not a yes to the terms. Prepare again now with what they want, show them the terms and ask whether they confirm them.' },
+  yes_to_something_else: { means: 'your last message did not do that, so they accept another thing you asked or offered', refusal: 'Nothing was done and the proposal is gone: they have not accepted these terms. If someone from the business has said that this is not possible, offer what is possible. Otherwise prepare again now, show them the terms and ask whether they confirm them.' },
   change: { means: 'they give another time, date, name or quantity, in figures or in words', refusal: 'Nothing was done and the proposal is gone. Prepare again now with what they want, show them the new terms and ask whether they confirm them.' },
   unclear: { means: 'anything else', refusal: 'Nothing was done and the proposal is gone: that is not a clear yes. Prepare the same again now, show them the terms and ask whether they confirm them.' },
 }
@@ -103,13 +105,18 @@ const ACCEPTANCE: Readonly<Record<'customer_words' | 'words_are', ToolArgument>>
   words_are: { type: 'string', values: Object.keys(WORDS_ARE), description: `What those words are. ${Object.entries(WORDS_ARE).map(([value, { means }]) => `"${value}": ${means}.`).join(' ')}` },
 }
 /**
- * Si unas palabras valen como aceptación: el agente dice que son un `yes` y, quitando la «h» que va detrás de una cifra,
- * queda alguna letra o algún emoji. Con un `yes`, «sí», «да», «👍» o «a las 11» valen; «3», «10h30», «3º» o «3️⃣», no. Solo mira
- * lo que recibe: no sabe si las palabras son de verdad del cliente.
+ * Si unas palabras valen como aceptación: el agente dice que son un `yes` y, quitando lo que solo acompaña a una cifra, queda
+ * alguna letra o algún emoji. Con un `yes`, «sí», «да», «👍» o «a las 11» valen; «3», «10h30», «10 hrs», «3º», «3️⃣» o «🔟», no.
+ * Solo mira lo que recibe: no sabe si las palabras son de verdad del cliente.
  */
 export function isAcceptance(words: string, wordsAre: string): boolean {
-  // `º` y `ª` son letras para Unicode. Una cifra con forma de emoji es `Emoji`, pero no `Extended_Pictographic`.
-  const rest = words.replace(/(\p{Nd})\s*h/giu, '$1').replace(/[ºª]/g, '')
+  const rest = words
+    // Lo que no se ve: puede ir entre una cifra y su «h», y alguno es una letra para Unicode.
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    // `º` y `ª` son letras para Unicode; 🔟 y los relojes (🕐 a 🕧), emojis que dicen una cifra. «3️⃣» no hace falta: es `Emoji`, pero no `Extended_Pictographic`.
+    .replace(/[ºª\u{1F51F}\u{1F550}-\u{1F567}]/gu, '')
+    // Las horas: «10h», «10 hr», «10hs», «10 hrs», si no empieza ahí una palabra («10 horas»).
+    .replace(/(\p{Nd})\s*h(?:rs?|s)?(?!\p{L})/giu, '$1')
   return wordsAre === 'yes' && /[\p{L}\p{Extended_Pictographic}]/u.test(rest)
 }
 

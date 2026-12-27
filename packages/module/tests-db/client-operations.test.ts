@@ -126,6 +126,7 @@ const bookings = async () => (await owner.query<{ slot: string; name: string; ph
 const NEXT = 'Nothing is done yet. If someone from the business has already told the customer that this is not possible, do not show it or ask them to confirm it: tell them so, offer what is possible and end your turn. Otherwise show the customer these terms, whole and translated into the language they write in, ask whether they confirm them and end your turn.'
 const NEXT_ONCE_ANSWERED = 'Nothing is done yet, and this proposal can only be confirmed now, in this turn. If someone from the business has already told the customer that this is not possible, do not confirm it or prepare it again: tell them so, offer what is possible and end your turn. Otherwise it depends on their last message. A clear yes, however short and in any language, when your last message asked them to confirm this: confirm it now, without preparing again, and answer anything else they ask. A yes when your last message asked or offered something else: they have not accepted this, so prepare again. They do not want it, or not yet: do nothing. A number, a time, a date, a name or any other detail, in figures or in words: it is a change, so prepare again with it. A question and no yes: prepare the same again, so that they can say yes to it, and answer them. After preparing, show the new terms, whole and in their language, ask whether they confirm them and end your turn.'
 const NOT_ACCEPTED = {
+  yes_to_something_else: 'Nothing was done and the proposal is gone: they have not accepted these terms. If someone from the business has said that this is not possible, offer what is possible. Otherwise prepare again now, show them the terms and ask whether they confirm them.',
   change: 'Nothing was done and the proposal is gone. Prepare again now with what they want, show them the new terms and ask whether they confirm them.',
   unclear: 'Nothing was done and the proposal is gone: that is not a clear yes. Prepare the same again now, show them the terms and ask whether they confirm them.',
   yes: 'Nothing was done and the proposal is gone: a number on its own is not a yes to the terms. Prepare again now with what they want, show them the terms and ask whether they confirm them.',
@@ -294,7 +295,7 @@ test('caducan: la propuesta a las dos horas, y nada de lo dicho antes de Context
 })
 
 test('sin un «sí» no se hace nada y la propuesta se retira: una cifra, un cambio o algo que no está claro, cada uno con su frase', async () => {
-  for (const [words, are] of [['3', 'yes'], ['10h', 'yes'], ['10 H', 'yes'], ['«3»', 'yes'], ['3️⃣', 'yes'], ['¿?', 'yes'], ['', 'yes'], ['  ', 'yes'], ['tres', 'change'], ['3', 'change'], ['sí, pero a las 11', 'change'], ['¿tiene aparcamiento?', 'unclear'], ['', 'unclear']] as const) {
+  for (const [words, are] of [['3', 'yes'], ['10h', 'yes'], ['10 H', 'yes'], ['«3»', 'yes'], ['3️⃣', 'yes'], ['¿?', 'yes'], ['', 'yes'], ['  ', 'yes'], ['🔟', 'yes'], ['10 hrs', 'yes'], ['Sí', 'yes_to_something_else'], ['tres', 'change'], ['3', 'change'], ['sí, pero a las 11', 'change'], ['¿tiene aparcamiento?', 'unclear'], ['', 'unclear']] as const) {
     const label = `${JSON.stringify(words)} ${are}`
     const { answer: { proposal_id } } = await book('10:00', { turn: 't1' })
     const reply = await confirm('booking', proposal_id, { turn: 't2' }, words, are)
@@ -342,8 +343,9 @@ test('sin un «sí», la propuesta viva se retira aunque el identificador esté 
 test('repetir una confirmación ya hecha da lo guardado sin mirar las palabras, y no retira lo que haya vivo', async () => {
   const { answer: { proposal_id } } = await book('10:00', { turn: 't1' })
   const done = await confirm('booking', proposal_id, { turn: 't2' })
-  for (const [words, are] of [['3', 'yes'], ['', 'yes'], ['once', 'change'], ['gracias', 'unclear']] as const) {
-    for (const turn of ['t2', 't3']) assert.deepEqual((await confirm('booking', proposal_id, { turn }, words, are)).answer, done.answer, `${words} ${are} ${turn}`)
+  for (const [words, are] of [['3', 'yes'], ['', 'yes'], ['once', 'change'], ['vale', 'yes_to_something_else'], ['gracias', 'unclear']] as const) {
+    // También con el turno que la preparó: que ya esté hecha se mira antes que cuándo se preparó.
+    for (const turn of ['t1', 't2', 't3']) assert.deepEqual((await confirm('booking', proposal_id, { turn }, words, are)).answer, done.answer, `${words} ${are} ${turn}`)
   }
   const eleven = await book('11:00', { turn: 't3' })
   assert.deepEqual((await confirm('booking', proposal_id, { turn: 't4' }, 'gracias', 'unclear')).answer, done.answer)
@@ -353,6 +355,16 @@ test('repetir una confirmación ya hecha da lo guardado sin mirar las palabras, 
   assert.deepEqual((await confirm('booking', proposal_id, { turn: 't5' }, 'gracias', 'unclear')).error, notAccepted('unclear'))
   assert.deepEqual((await confirm('booking', proposal_id, { turn: 't5' })).error, notFound(NONE_PENDING))
   assert.equal((await bookings()).length, 2)
+})
+
+test('un rechazo no borra lo ya confirmado: se sigue viendo y repetirlo da lo guardado', async () => {
+  const ten = await book('10:00', { turn: 't1' })
+  const done = await confirm('booking', ten.answer.proposal_id, { turn: 't2' })
+  const eleven = await book('11:00', { turn: 't3' })
+  assert.deepEqual((await confirm('booking', eleven.answer.proposal_id, { turn: 't4' }, 'a las doce', 'change')).error, notAccepted('change'))
+  assert.deepEqual(await pending({ turn: 't4' }), { pending: null, last_result: done.answer })
+  assert.deepEqual((await confirm('booking', ten.answer.proposal_id, { turn: 't4' })).answer, done.answer)
+  assert.deepEqual((await bookings()).map(row => row.slot), ['10:00'])
 })
 
 test('las palabras del cliente no llegan a PostgreSQL ni a los registros: ni al confirmar, ni al rechazar, ni al repetir, ni si falla', async t => {
@@ -374,7 +386,7 @@ test('las palabras del cliente no llegan a PostgreSQL ni a los registros: ni al 
   sabotage = 'none'
   assert.equal((await confirm('booking', proposal_id, { turn: 't2' }, words)).answer.done, true); await clean('al confirmar')
   assert.equal((await confirm('booking', proposal_id, { turn: 't2' }, words, 'change')).answer.done, true); await clean('al repetir')
-  for (const are of ['change', 'unclear'] as const) {
+  for (const are of ['yes_to_something_else', 'change', 'unclear'] as const) {
     const other = await book('11:00', { turn: `t3-${are}` })
     const reply = await confirm('booking', other.answer.proposal_id, { turn: `t4-${are}` }, words, are)
     assert.deepEqual(reply.error, notAccepted(are)); assert.doesNotMatch(JSON.stringify(reply.body), trace); await clean(are)
@@ -435,15 +447,36 @@ test('el turno de la respuesta es uno, con todas sus peticiones y sus reintentos
   assert.equal((await bookings()).length, 2)
 })
 
-test('dos conversaciones a la vez llevan cada una sus turnos: los de una no gastan los de la otra', async () => {
-  const one = await book('10:00', { turn: 't1' }), two = await book('11:00', { turn: 't1', conversation: 'c-2' })
+test('dos conversaciones a la vez llevan cada una sus turnos: los de una no gastan los de la otra, ni los de otro teléfono, otra empresa u otra instancia', async () => {
+  const one = await book('10:00', { turn: 'a1' }), two = await book('11:00', { turn: 'b1', conversation: 'c-2' })
+  // Los demás hablan con la misma `Conversation-Id` que la primera, en turnos suyos y también reintentando uno que se llama igual.
+  const others = async (round: number) => {
+    for (const who of [{ phone: JORGE }, { key: 'two' }, { key: 'other' }]) for (const turn of [{ turn: `x${round}` }, { turn: 'a1', attempt: 2 }]) assert.equal((await list({ ...who, ...turn })).status, 200)
+  }
+  await others(1)
   await warm()
-  await Promise.all([list({ turn: 't2', conversation: 'c-2' }), list({ turn: 't2' })])
-  for (const turn of ['t3', 't4']) await list({ turn, conversation: 'c-2' })
-  await list({ turn: 't5', phone: JORGE })
-  assert.deepEqual((await confirm('booking', two.answer.proposal_id, { turn: 't4', conversation: 'c-2' })).error, notFound(NONE_PENDING))
-  assert.equal((await confirm('booking', one.answer.proposal_id, { turn: 't2' })).answer.done, true)
+  await Promise.all([list({ turn: 'b2', conversation: 'c-2' }), list({ turn: 'a2' })])
+  await others(2)
+  await list({ turn: 'b3', conversation: 'c-2' })
+  assert.deepEqual((await confirm('booking', two.answer.proposal_id, { turn: 'b3', conversation: 'c-2' })).error, notFound(NONE_PENDING))
+  assert.equal((await confirm('booking', one.answer.proposal_id, { turn: 'a2' })).answer.done, true)
   assert.deepEqual((await bookings()).map(row => row.slot), ['10:00'])
+})
+
+test('si no se puede apuntar que el turno ha empezado, es un 503: ni tools/list ni una llamada que no casa se lo callan', async () => {
+  const { answer: { proposal_id } } = await book('10:00', { turn: 't1' })
+  const role = pg.escapeIdentifier(runtimeRole)
+  // Un fallo de verdad: el rol de ejecución se queda sin permiso para borrar propuestas.
+  await owner.query(`REVOKE DELETE ON base_client_proposals FROM ${role}`)
+  try {
+    for (const reply of [await list({ turn: 't2' }), await call('prepare_booking', { hour: '10' }, { turn: 't2' })]) {
+      assert.equal(reply.status, 503); assert.equal(reply.retryAfter, '2'); assert.equal(reply.body.error, 'unavailable')
+    }
+  } finally { await owner.query(`GRANT DELETE ON base_client_proposals TO ${role}`) }
+  assert.deepEqual(failures, ['tools/list', 'desk_cases_prepare_booking'], 'y queda escrito')
+  // Repetirlo, con el mismo turno, funciona.
+  assert.equal((await list({ turn: 't2' })).status, 200)
+  assert.equal((await confirm('booking', proposal_id, { turn: 't2' })).answer.done, true)
 })
 
 test('un turno que no se ve no se cuenta: sin Turn-Id en tools/list, o si el agente solo consulta', async () => {
@@ -497,7 +530,7 @@ test('las operaciones solo se ofrecen a quien puede llevarlas hasta el final; Mu
   // Lo que pide confirmar, en su orden y con los textos enteros: el agente decide con ellos qué copia y qué dice que es.
   const confirmation = { proposal_id: { type: 'string', description: 'The proposal_id of the matching prepare tool or of desk_cases_get_pending_proposal.', maxLength: 64 },
     customer_words: { type: 'string', description: "The customer's own words that say yes to the terms you showed them, copied letter for letter: their message, or the part of it that says yes. If nothing in it says yes, do not call this tool.", maxLength: 500 },
-    words_are: { type: 'string', description: 'What those words are. "yes": they accept the terms as you showed them. "change": they give another time, date, name or quantity, in figures or in words. "unclear": anything else.', enum: ['yes', 'change', 'unclear'] } }
+    words_are: { type: 'string', description: 'What those words are. "yes": they accept these terms, which your last message showed them and asked them to confirm. "yes_to_something_else": your last message did not do that, so they accept another thing you asked or offered. "change": they give another time, date, name or quantity, in figures or in words. "unclear": anything else.', enum: ['yes', 'yes_to_something_else', 'change', 'unclear'] } }
   for (const tool of [tools[3], tools[5]]) assert.equal(JSON.stringify(tool.inputSchema), JSON.stringify({ type: 'object', properties: confirmation, required: ['proposal_id', 'customer_words', 'words_are'], additionalProperties: false }), tool.name)
   assert.ok(tools.every((tool: { description: string }) => tool.description.length <= MAX_TOOL_DESCRIPTION), 'ninguna llega cortada al agente')
   // Y llamarlas sin poder no hace nada, y se dice.
@@ -573,14 +606,24 @@ test('el cliente de prueba de los módulos va por la entrada de verdad, y enseñ
   marta.nextMessage()
   assert.equal((await marta.confirm('desk_cases_confirm_booking', proposal_id)).done, true)
   assert.equal((await bookings()).length, 1)
-  // Con otras palabras, por `call`; y un turno en el que el agente solo habla se cuenta con `tools()`.
+  // Con otras palabras, por `call`.
   marta.nextMessage()
   const noon = await marta.call('desk_cases_prepare_booking', { slot: '12:00', name: 'Marta' }) as { proposal_id: string }
   marta.nextMessage()
   assert.equal((await marta.call('desk_cases_confirm_booking', { proposal_id: noon.proposal_id, customer_words: '3', words_are: 'change' }) as { error: { code: string } }).error.code, 'not_accepted')
-  const one = await marta.call('desk_cases_prepare_booking', { slot: '13:00', name: 'Marta' }) as { proposal_id: string }
-  marta.nextMessage(); await marta.tools(); marta.nextMessage()
-  assert.equal((await marta.confirm('desk_cases_confirm_booking', one.proposal_id) as { error: { code: string } }).error.code, 'proposal_not_found')
+  // Cuenta los turnos como un conector: uno en medio gasta la propuesta, aunque el agente solo consulte o no pida nada.
+  for (const between of [() => marta.call('desk_cases_status'), async () => {}, () => marta.tools()]) {
+    marta.nextMessage()
+    const one = await marta.call('desk_cases_prepare_booking', { slot: '13:00', name: 'Marta' }) as { proposal_id: string }
+    marta.nextMessage(); await between(); marta.nextMessage()
+    assert.equal((await marta.confirm('desk_cases_confirm_booking', one.proposal_id) as { error: { code: string } }).error.code, 'proposal_not_found')
+  }
+  // Y en el turno de la respuesta se puede consultar antes de confirmar, también a la vez.
+  marta.nextMessage()
+  const two = await marta.call('desk_cases_prepare_booking', { slot: '13:00', name: 'Marta' }) as { proposal_id: string }
+  marta.nextMessage()
+  const [status, answer] = await Promise.all([marta.call('desk_cases_status'), marta.confirm('desk_cases_confirm_booking', two.proposal_id)])
+  assert.deepEqual(status, { connected: true }); assert.equal(answer.done, true)
   marta.nextMessage(); sabotage = 'crash'
   await assert.rejects(marta.call('desk_cases_prepare_booking', { slot: '11:00', name: 'Marta' }), /sql privado/)
   await assert.rejects(marta.call('desk_cases_prepare_booking', { hour: '11:00' }), /-32602/)
