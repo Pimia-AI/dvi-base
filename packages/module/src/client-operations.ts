@@ -11,17 +11,23 @@ import type { Scope } from './store'
  * `<esquema>_get_pending_proposal` para todas. Los nombres, los códigos y las reglas son los mismos que usa Boksia.
  *
  * - **Preparar no cambia nada.** La base ejecuta `run` de verdad en una transacción, se queda con las condiciones y la
- *   deshace: así son las exactas, con todas las reglas del módulo. Guarda la propuesta 2 horas.
- * - **Confirmar hace lo que se enseñó o no hace nada.** Solo recibe `proposal_id`. Repite `run` con los argumentos
- *   guardados y, si las condiciones ya no son las mismas, deshace y contesta `terms_changed`. El resultado se guarda en
- *   la misma transacción que la operación: repetir la confirmación da el mismo resultado durante un día, sin repetirla.
+ *   deshace: así son las exactas, con todas las reglas del módulo. Guarda la propuesta para el turno siguiente.
+ * - **Confirmar pide las palabras del cliente y qué son.** Recibe `proposal_id`, `customer_words` y `words_are`. Si no son
+ *   un «sí» (`isAcceptance`), contesta `not_accepted` y borra la propuesta. Las palabras no se guardan ni se apuntan.
+ * - **Confirmar hace lo que se enseñó o no hace nada.** Repite `run` con los argumentos guardados y, si las condiciones ya
+ *   no son las mismas, deshace y contesta `terms_changed`. El resultado se guarda en la misma transacción que la
+ *   operación: repetir la confirmación da el mismo resultado durante un día, sin repetirla.
  * - **El cliente tiene que haber podido contestar.** No se confirma en el turno que preparó, y en un turno solo se
  *   prepara una cosa. Lo que preparó un intento del turno que no llegó al cliente se retira.
+ * - **Y contesta en el turno siguiente.** El primero distinto del que preparó es el de la respuesta. En cualquier otro
+ *   posterior, la propuesta sin confirmar se borra al empezar: un «sí» no cae en lo que se enseñó hace dos mensajes. Las
+ *   2 horas son el máximo dentro de ese turno.
  * - **Una propuesta viva por cliente y conversación.** Preparar otra retira la anterior, también si se rechaza.
  * - **Quién.** Solo un teléfono verificado, con una clave que pueda afirmarlo. Aquí el módulo sí recibe el número
  *   entero: lo necesita para apuntarlo, y viene del canal, nunca de un argumento.
  *
- * *Límite:* nada de esto comprueba que el cliente dijera que sí. Lo decide el agente.
+ * *Límite:* las palabras del cliente las copia el agente, y qué son lo dice él. La base solo rechaza lo que no puede ser un
+ * «sí»: baja mucho el fallo, pero no garantiza que el cliente dijera que sí.
  *
  * Quien llama pone el turno en las cabeceras, nunca el modelo: `Conversation-Id` y `Turn-Id` (obligatorias),
  * `Turn-Attempt` y `Context-Since`. A quien no las manda, como el conector de Muse, no se le ofrecen las operaciones.
@@ -76,7 +82,36 @@ const REFUSAL_CODE = /^[a-z][a-z0-9_]{0,47}$/
 /** Quien llama y su turno. `arrived` es cuándo llegó la petición, antes de esperar a nada: es lo que se compara con `since`. */
 export interface OperationCaller { scope: Scope; phone: string; conversation: string; turn: string; attempt: number; since: Date; arrived: Date }
 
+/** Un argumento de una herramienta de la base. Además de lo que declara un módulo, puede admitir solo unos valores, o llegar en blanco aunque sea obligatorio. */
+export interface ToolArgument extends ClientQueryArgument { values?: readonly string[]; blank?: boolean }
+
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * Lo que pueden ser las palabras del cliente (`words_are`): qué significa cada valor y la frase con la que se rechaza. De
+ * aquí salen los valores que se admiten, su descripción y el rechazo: añadir uno es añadir una línea. Solo `yes` confirma,
+ * y su frase es para cuando en las palabras no hay ninguna letra ni ningún emoji.
+ */
+const WORDS_ARE: Readonly<Record<string, { means: string; refusal: string }>> = {
+  yes: { means: 'they accept the terms as you showed them', refusal: 'Nothing was done and the proposal is gone: a number on its own is not a yes to the terms. Prepare again now with what they want, show them the terms and ask whether they confirm them.' },
+  change: { means: 'they give another time, date, name or quantity, in figures or in words', refusal: 'Nothing was done and the proposal is gone. Prepare again now with what they want, show them the new terms and ask whether they confirm them.' },
+  unclear: { means: 'anything else', refusal: 'Nothing was done and the proposal is gone: that is not a clear yes. Prepare the same again now, show them the terms and ask whether they confirm them.' },
+}
+const ACCEPTANCE: Readonly<Record<'customer_words' | 'words_are', ToolArgument>> = {
+  // En blanco también llega a `confirm`: es un «no es un sí», no una llamada mal hecha.
+  customer_words: { type: 'string', maxLength: 500, blank: true, description: "The customer's own words that say yes to the terms you showed them, copied letter for letter: their message, or the part of it that says yes. If nothing in it says yes, do not call this tool." },
+  words_are: { type: 'string', values: Object.keys(WORDS_ARE), description: `What those words are. ${Object.entries(WORDS_ARE).map(([value, { means }]) => `"${value}": ${means}.`).join(' ')}` },
+}
+/**
+ * Si unas palabras valen como aceptación: el agente dice que son un `yes` y, quitando la «h» que va detrás de una cifra,
+ * queda alguna letra o algún emoji. Con un `yes`, «sí», «да», «👍» o «a las 11» valen; «3», «10h30», «3º» o «3️⃣», no. Solo mira
+ * lo que recibe: no sabe si las palabras son de verdad del cliente.
+ */
+export function isAcceptance(words: string, wordsAre: string): boolean {
+  // `º` y `ª` son letras para Unicode. Una cifra con forma de emoji es `Emoji`, pero no `Extended_Pictographic`.
+  const rest = words.replace(/(\p{Nd})\s*h/giu, '$1').replace(/[ºª]/g, '')
+  return wordsAre === 'yes' && /[\p{L}\p{Extended_Pictographic}]/u.test(rest)
+}
 
 /** El turno, de las cabeceras. Con una que falta o no se puede leer, el rechazo: nunca se ignora. */
 export function readCaller(headers: Headers, scope: Scope, phone: string, arrived: Date): OperationCaller | OperationRefused {
@@ -97,14 +132,16 @@ export function readCaller(headers: Headers, scope: Scope, phone: string, arrive
 interface ProposalRow { id: string; kind: string; args: Record<string, string>; terms: string; terms_data: Record<string, unknown> | null; turn_id: string; expires_at: Date }
 type Settled = { answer: ClientAnswer } | { refusal: OperationRefused }
 
-const PREPARES = ' It changes and reserves nothing: it checks the request and answers with its exact `terms` and a `proposal_id` valid for 2 hours. Show the customer the whole `terms`, translated only if they are not in their language, ask whether they confirm them, and end your turn. Prepare only one thing per turn. In a later turn, preparing anything drops the earlier proposal of this conversation, even when it is refused.'
+const PREPARES = ' It changes and reserves nothing: it checks the request and answers with its exact `terms` and a `proposal_id` valid for the next turn only: after that, prepare again. Show the customer the whole `terms`, translated only if they are not in their language, ask whether they confirm them, and end your turn. Prepare only one thing per turn. Preparing anything drops the earlier proposal, even when it is refused.'
 /** Los motores de los agentes cortan ahí la descripción de cada herramienta. */
 export const MAX_TOOL_DESCRIPTION = 1024
 /** Lo que le queda al módulo para describir una operación: con más, se cortarían las reglas de los dos pasos, que van al final. */
 export const MAX_OPERATION_DESCRIPTION = MAX_TOOL_DESCRIPTION - PREPARES.length
 const CONFIRMS = ' Call it only when the customer, in a message after seeing the terms, has clearly accepted them; «yes, but…» is not a yes: prepare again. It is done only if the answer has `done: true`. Calling it again with the same `proposal_id` never does it twice.'
-/** Va con las condiciones, al prepararlas y al volver a mirarlas: es lo último que lee el agente antes de contestar al cliente. */
+/** Va con las condiciones, al prepararlas y al volver a mirarlas en ese turno: es lo último que lee el agente antes de contestar al cliente. */
 const NEXT = 'Nothing is done yet. If someone from the business has already told the customer that this is not possible, do not show it or ask them to confirm it: tell them so, offer what is possible and end your turn. Otherwise show the customer these terms, whole and translated into the language they write in, ask whether they confirm them and end your turn.'
+/** Lo mismo, al mirarlas cuando el cliente ya ha contestado: qué hacer según lo que haya dicho. */
+const NEXT_ONCE_ANSWERED = 'Nothing is done yet, and this proposal can only be confirmed now, in this turn. If someone from the business has already told the customer that this is not possible, do not confirm it or prepare it again: tell them so, offer what is possible and end your turn. Otherwise it depends on their last message. A clear yes, however short and in any language, when your last message asked them to confirm this: confirm it now, without preparing again, and answer anything else they ask. A yes when your last message asked or offered something else: they have not accepted this, so prepare again. They do not want it, or not yet: do nothing. A number, a time, a date, a name or any other detail, in figures or in words: it is a change, so prepare again with it. A question and no yes: prepare the same again, so that they can say yes to it, and answer them. After preparing, show the new terms, whole and in their language, ask whether they confirm them and end your turn.'
 const GONE = ' Any earlier proposal in this conversation is no longer pending.'
 
 const notFound = () => new OperationRefused('proposal_not_found', 'There is no such proposal pending in this conversation, so nothing was done now. It may have been done before: look at what the customer has before preparing it again, and ask for a new yes.')
@@ -120,17 +157,17 @@ export const pendingToolName = (schema: string) => `${schema}_get_pending_propos
 /** Las operaciones de un módulo, ya comprobadas (`checkClientDoor`): sus herramientas y cómo se ejecutan. */
 export function createOperations(operations: readonly ClientOperation[], schema: string, findCustomers: (db: ClientDatabase, caller: OperationCaller) => Promise<ReadonlySet<string>>) {
   const hints = (readOnly: boolean, destructive = false) => ({ readOnlyHint: readOnly, destructiveHint: destructive, idempotentHint: true, openWorldHint: false })
-  const proposalId = { proposal_id: { type: 'string', description: `The proposal_id of the matching prepare tool or of ${pendingToolName(schema)}.`, maxLength: 64 } } as const
-  const tools = [
+  const confirmation: Readonly<Record<string, ToolArgument>> = { proposal_id: { type: 'string', description: `The proposal_id of the matching prepare tool or of ${pendingToolName(schema)}.`, maxLength: 64 }, ...ACCEPTANCE }
+  const tools: { name: string; description: string; properties: Readonly<Record<string, ToolArgument>>; required: readonly string[]; annotations: ReturnType<typeof hints> }[] = [
     {
-      name: pendingToolName(schema), properties: {}, required: [] as readonly string[], annotations: hints(true),
+      name: pendingToolName(schema), properties: {}, required: [], annotations: hints(true),
       description: 'What this conversation has prepared and not confirmed (`pending`: proposal_id, kind, terms, expires_at) and the last thing it confirmed in the past day (`last_result`, as it was then); null when there is none. Call it when the customer answers a question about terms, and whenever you do not know whether something was done.',
     },
     ...operations.flatMap(operation => {
       const names = toolNames(schema, operation.name)
       return [
         { name: names.prepare, description: operation.description + PREPARES, properties: operation.properties ?? {}, required: operation.required ?? [], annotations: hints(true) },
-        { name: names.confirm, description: `Does what ${names.prepare} prepared.${CONFIRMS}`, properties: proposalId, required: ['proposal_id'], annotations: hints(false, operation.destructive === true) },
+        { name: names.confirm, description: `Does what ${names.prepare} prepared.${CONFIRMS}`, properties: confirmation, required: Object.keys(confirmation), annotations: hints(false, operation.destructive === true) },
       ]
     }),
   ]
@@ -145,9 +182,22 @@ export function createOperations(operations: readonly ClientOperation[], schema:
   /** De quién es una propuesta: del teléfono en esa conversación. En la base solo queda su huella. */
   const owner = ({ scope, phone, conversation }: OperationCaller) =>
     [scope.tenantId, scope.companyId, createHash('sha256').update(JSON.stringify([phone, conversation]), 'utf8').digest()]
-  /** Lo que preparó un intento anterior de este turno: su respuesta no llegó al cliente. En el turno siguiente ya no se sabría. */
-  const dropEarlierAttempts = (db: ClientDatabase, caller: OperationCaller) =>
-    db.query('DELETE FROM base_client_proposals WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND confirmed_at IS NULL AND turn_id = $4 AND turn_attempt < $5', [...owner(caller), caller.turn, caller.attempt])
+  /**
+   * Lo que toca al empezar un turno, con el cerrojo ya cogido. Se retira lo que preparó un intento anterior de este turno,
+   * porque su respuesta no llegó al cliente (en el turno siguiente ya no se sabría), y lo que ya tuvo su turno de respuesta.
+   * En lo que no lo ha tenido, se apunta que es este. Va en cada petición: después de la primera, no encuentra nada que hacer.
+   */
+  async function start(db: ClientDatabase, caller: OperationCaller): Promise<void> {
+    await db.query(
+      `DELETE FROM base_client_proposals WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND confirmed_at IS NULL
+       AND ((turn_id = $4 AND turn_attempt < $5) OR (turn_id <> $4 AND answer_turn_id <> $4))`, [...owner(caller), caller.turn, caller.attempt])
+    await db.query(
+      `UPDATE base_client_proposals SET answer_turn_id = $4 WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND confirmed_at IS NULL
+       AND turn_id <> $4 AND answer_turn_id IS NULL`, [...owner(caller), caller.turn])
+  }
+  const startTurn = async (pool: Pick<pg.Pool, 'connect'>, caller: OperationCaller): Promise<void> => {
+    await settle(pool, async db => { await lock(db, caller); await start(db, caller); return { answer: {} } })
+  }
 
   async function run(db: ClientDatabase, operation: ClientOperation, caller: OperationCaller, args: Readonly<Record<string, string>>): Promise<OperationOutcome> {
     const customers = await findCustomers(db, caller)
@@ -194,18 +244,25 @@ export function createOperations(operations: readonly ClientOperation[], schema:
     return rows.length > 0
   }
 
-  async function confirm(db: ClientDatabase, operation: ClientOperation, caller: OperationCaller, id: string): Promise<Settled> {
+  async function confirm(db: ClientDatabase, operation: ClientOperation, caller: OperationCaller, { proposal_id: id, customer_words: words, words_are: wordsAre }: Readonly<Record<string, string>>): Promise<Settled> {
     const { rows: [found] } = await db.query<ProposalRow & { result: ClientAnswer | null }>(
       `SELECT id, kind, args, terms, terms_data, turn_id, expires_at, result FROM base_client_proposals
        WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND id = $4 AND kind = $5 AND coalesce(confirmed_at, prepared_at) >= $6`,
       [...owner(caller), id, operation.name, caller.since])
     const expired = found && found.expires_at <= caller.arrived
+    // Ya hecha: lo guardado, sin mirar las palabras. Repetir una confirmación no puede depender de cómo se copien.
+    if (found?.result && !expired) return { answer: found.result }
+    if (found && !found.result && found.turn_id === caller.turn) return { refusal: new OperationRefused('confirmation_same_turn', 'The customer has not answered yet and nothing was done: show them the terms, end your turn and wait for their next message.') }
+    if (!isAcceptance(words, wordsAre)) {
+      // Se retira la que haya viva, aunque el identificador esté mal copiado: lo que ha dicho el cliente no es un «sí» a
+      // ella. Una preparada en este turno no la ha visto todavía, y se queda.
+      await db.query('DELETE FROM base_client_proposals WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND confirmed_at IS NULL AND turn_id <> $4', [...owner(caller), caller.turn])
+      return { refusal: new OperationRefused('not_accepted', WORDS_ARE[wordsAre].refusal) }
+    }
     // Se mira con el cerrojo de `call` ya cogido: entre las dos consultas nadie prepara ni confirma por este cliente.
-    if (!found || (found.result && expired)) return { refusal: await hasPending(db, caller) ? notThePending(schema) : notFound() }
-    if (found.result) return { answer: found.result }
-    if (found.turn_id === caller.turn) return { refusal: new OperationRefused('confirmation_same_turn', 'The customer has not answered yet and nothing was done: show them the terms, end your turn and wait for their next message.') }
+    if (!found || found.result) return { refusal: await hasPending(db, caller) ? notThePending(schema) : notFound() }
     if (expired) return { refusal: new OperationRefused('proposal_expired', 'The proposal expired and nothing was done: prepare it again, show the terms and ask for a new yes.') }
-    // Rechazada, no guarda nada de la operación y la propuesta sigue como estaba: se puede volver a intentar mientras valga.
+    // Rechazada, no guarda nada de la operación y la propuesta sigue como estaba: se puede volver a intentar en este turno.
     const undo = async (refusal: OperationRefused): Promise<Settled> => { await db.query('ROLLBACK TO SAVEPOINT work'); return { refusal } }
     await db.query('SAVEPOINT work')
     let outcome: OperationOutcome
@@ -231,22 +288,25 @@ export function createOperations(operations: readonly ClientOperation[], schema:
        WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND coalesce(confirmed_at, prepared_at) >= $4 AND expires_at > $5 ORDER BY confirmed_at DESC NULLS FIRST`,
       [...owner(caller), caller.since, caller.arrived])
     const live = rows.find(row => !row.result)
-    return { answer: { pending: live ? shown(live) : null, last_result: rows.find(row => row.result)?.result ?? null } }
+    return { answer: { pending: live ? shown(live, live.turn_id === caller.turn ? NEXT : NEXT_ONCE_ANSWERED) : null, last_result: rows.find(row => row.result)?.result ?? null } }
   }
 
   return {
     tools,
     has: (tool: string) => tool === pendingToolName(schema) || steps.has(tool),
-    /** Con `tools/list` empieza cada intento de un turno: así se retira también lo del que no llegó a llamar a nada más. */
-    async startAttempt(pool: Pick<pg.Pool, 'connect'>, caller: OperationCaller): Promise<void> {
-      if (caller.attempt > 1) await settle(pool, async db => { await lock(db, caller); await dropEarlierAttempts(db, caller); return { answer: {} } })
-    },
+    /** Con `tools/list` empieza cada intento de un turno: así cuenta también el que no llega a llamar a nada más. */
+    startTurn,
     async call(pool: Pick<pg.Pool, 'connect'>, tool: string, caller: OperationCaller, args: Readonly<Record<string, string>>): Promise<ClientAnswer | OperationRefused> {
       const settled = await settle(pool, async db => {
+        await lock(db, caller)
+        await start(db, caller)
         const step = steps.get(tool)
-        if (step || caller.attempt > 1) { await lock(db, caller); await dropEarlierAttempts(db, caller) }
         if (!step) return pending(db, caller)
-        return step.confirm ? confirm(db, step.operation, caller, args.proposal_id) : prepare(db, step.operation, caller, args)
+        return step.confirm ? confirm(db, step.operation, caller, args) : prepare(db, step.operation, caller, args)
+      }).catch(async error => {
+        // El fallo lo ha deshecho todo, también que el turno ha empezado: eso se apunta aparte, porque el turno cuenta igual.
+        await startTurn(pool, caller).catch(() => {})
+        throw error
       })
       return 'refusal' in settled ? settled.refusal : settled.answer
     },
@@ -256,8 +316,8 @@ export function createOperations(operations: readonly ClientOperation[], schema:
 /** Borra lo caducado: propuestas de más de 2 horas y resultados de más de un día, con lo que dijera el cliente. */
 export const sweepProposals = (pool: Pick<pg.Pool, 'query'>, now = new Date()) => pool.query('DELETE FROM base_client_proposals WHERE expires_at <= $1', [now])
 
-const shown = (row: ProposalRow): ClientAnswer =>
-  ({ proposal_id: row.id, kind: row.kind, terms: row.terms, ...(row.terms_data ? { terms_data: row.terms_data } : {}), expires_at: row.expires_at.toISOString(), next: NEXT })
+const shown = (row: ProposalRow, next = NEXT): ClientAnswer =>
+  ({ proposal_id: row.id, kind: row.kind, terms: row.terms, ...(row.terms_data ? { terms_data: row.terms_data } : {}), expires_at: row.expires_at.toISOString(), next })
 const canonical = (args: Readonly<Record<string, string>>) => JSON.stringify(Object.entries(args).sort(([a], [b]) => (a < b ? -1 : 1)))
 
 function checkOutcome(operation: ClientOperation, outcome: OperationOutcome): void {

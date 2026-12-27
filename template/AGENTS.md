@@ -139,8 +139,9 @@ git ni en ningún otro sitio.
 - **Una operación para clientes** (reservar, pedir, anular…): en `operations` del mismo `clientDoor`. Escribes **una sola
   función**, `run`, que hace la operación y devuelve sus condiciones. La base la publica en dos pasos,
   `__SCHEMA___prepare_<nombre>` y `__SCHEMA___confirm_<nombre>`: al preparar la ejecuta y la deshace, para enseñar al
-  cliente las condiciones exactas; al confirmar la repite, y solo la guarda si siguen siendo las mismas. No escribas tú
-  las propuestas, las repeticiones ni la caducidad.
+  cliente las condiciones exactas; al confirmar la repite, y solo la guarda si siguen siendo las mismas. Se confirma en el
+  turno siguiente, y con las palabras con las que el cliente dice que sí. No escribas tú las propuestas, la comprobación de esas
+  palabras, las repeticiones ni la caducidad.
 
   ```ts
   operations: [{
@@ -174,7 +175,8 @@ git ni en ningún otro sitio.
   - `destructive: true` si quita o sustituye algo que ya existía.
 
   Solo se ofrecen a quien llega con el teléfono verificado, como por WhatsApp. **Pruébalas** con el cliente de prueba de
-  `@dvi-base/module/testing/client-door`, que habla por la entrada de verdad (`docs/entrada-de-clientes.md`).
+  `@dvi-base/module/testing/client-door`, que habla por la entrada de verdad: `call`, `nextMessage` cuando el cliente
+  contesta y `confirm` con su «sí» (`docs/entrada-de-clientes.md`).
 
 ## 5. El DVI
 

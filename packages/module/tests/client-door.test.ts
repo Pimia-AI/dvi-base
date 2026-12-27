@@ -164,7 +164,10 @@ test('la descripción de una operación deja sitio a las reglas de los dos pasos
   const turn = { 'conversation-id': 'c-1', 'turn-id': 't-1' }
   const { result } = await (await handler(mcp({ ...verifiedPhone('+447700900123'), ...turn }, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, PHONE_KEY), {})).json()
   const [pending, prepare, confirm] = result.tools.map((tool: { description: string }) => tool.description) as string[]
-  assert.equal(prepare.length, 1024); assert.match(prepare, /^x+ It changes and reserves nothing: .* even when it is refused\.$/)
+  assert.equal(prepare.length, 1024)
+  // Lo que añade la base, entero. Mide 410: con más, a un módulo que ya apura su descripción no le cabría y no arrancaría.
+  const rules = ' It changes and reserves nothing: it checks the request and answers with its exact `terms` and a `proposal_id` valid for the next turn only: after that, prepare again. Show the customer the whole `terms`, translated only if they are not in their language, ask whether they confirm them, and end your turn. Prepare only one thing per turn. Preparing anything drops the earlier proposal, even when it is refused.'
+  assert.equal(rules.length, 410); assert.equal(MAX_OPERATION_DESCRIPTION, 614); assert.equal(prepare, 'x'.repeat(614) + rules)
   // Las otras dos no llevan texto del módulo: solo cambian con los nombres, de 48 como mucho.
   assert.ok(pending.length <= 1024, String(pending.length)); assert.ok(confirm.length <= 1024, String(confirm.length))
   // Uno más, y el módulo no arranca: dice el tope y por qué.

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { ClientDoorError } from './client-door-error'
-import { createOperations, MAX_OPERATION_DESCRIPTION, MAX_TOOL_DESCRIPTION, OperationRefused, pendingToolName, readCaller, toolNames, type ClientOperation } from './client-operations'
+import { createOperations, MAX_OPERATION_DESCRIPTION, MAX_TOOL_DESCRIPTION, OperationRefused, pendingToolName, readCaller, toolNames, type ClientOperation, type ToolArgument } from './client-operations'
 import { json, jsonError } from './http'
 import { readBearer } from './session'
 import type { Handler } from './server'
@@ -221,12 +221,12 @@ export function describeFailure(error: unknown, tool: string): string {
 export function createClientDoor(door: ClientDoor, options: ClientDoorOptions): Handler {
   checkClientDoor(door, options.schema)
   const queries = new Map(door.queries.map(query => [query.name, query]))
-  const published = (tool: Pick<QueryShape, 'name' | 'description' | 'properties' | 'required'>, annotations: Record<string, boolean>) => ({
+  const published = (tool: Pick<QueryShape, 'name' | 'description'> & ToolArguments, annotations: Record<string, boolean>) => ({
     name: tool.name,
     description: tool.description,
     inputSchema: {
       type: 'object',
-      properties: Object.fromEntries(Object.entries(tool.properties ?? {}).map(([name, spec]) => [name, { type: 'string', description: spec.description, maxLength: spec.maxLength ?? 200 }])),
+      properties: Object.fromEntries(Object.entries(tool.properties ?? {}).map(([name, spec]) => [name, { type: 'string', description: spec.description, ...(spec.values ? { enum: [...spec.values] } : { maxLength: spec.maxLength ?? 200 }) }])),
       ...(tool.required?.length ? { required: [...tool.required] } : {}),
       additionalProperties: false,
     },
@@ -267,14 +267,18 @@ export function createClientDoor(door: ClientDoor, options: ClientDoorOptions): 
     if (method === 'tools/list') {
       // Las operaciones solo se ofrecen a quien puede llevarlas hasta el final: sin turno no habría dos pasos.
       if (!operations || !caller || caller instanceof OperationRefused) return json({ jsonrpc: '2.0', id, result: { tools } })
-      try { await operations.startAttempt(pool, caller) } catch (error) { return failed(error, 'tools/list') }
+      try { await operations.startTurn(pool, caller) } catch (error) { return failed(error, 'tools/list') }
       return json({ jsonrpc: '2.0', id, result: { tools: toolsWithOperations } })
     }
     if (method !== 'tools/call') return rpcError(id, -32601, 'method not found')
     const operationTool = isRecord(params) && typeof params.name === 'string' ? operationTools.get(params.name) : undefined
     if (operations && operationTool) {
       const args = readArguments(operationTool, isRecord(params) ? params.arguments : undefined)
-      if (typeof args === 'string') return rpcError(id, -32602, args)
+      if (typeof args === 'string') {
+        // Unos argumentos que no casan no hacen nada, pero la llamada empieza el turno como cualquier otra.
+        if (caller && !(caller instanceof OperationRefused)) try { await operations.startTurn(pool, caller) } catch (error) { return failed(error, operationTool.name) }
+        return rpcError(id, -32602, args)
+      }
       if (!caller) return toolResult(id, refused(new OperationRefused('forbidden', 'There is no verified customer phone on this channel, so nothing can be done from here: tell the customer to contact the business.', { reason: 'channel' })), true)
       if (caller instanceof OperationRefused) return toolResult(id, refused(caller), true)
       try {
@@ -315,20 +319,21 @@ const retryLater = () => jsonError(503, 'unavailable', 'El módulo no está disp
 const unauthorized = () => jsonError(401, 'unauthorized', 'Hace falta una clave válida de la entrada de clientes.', {}, { 'WWW-Authenticate': 'Bearer' })
 const rpcError = (id: string | number | null, code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)
 
-/** Los argumentos tal como los declara la consulta: solo los suyos, de texto y dentro de su tamaño, y los obligatorios. */
-function readArguments(query: Pick<QueryShape, 'properties' | 'required'>, raw: unknown): Record<string, string> | string {
+interface ToolArguments { properties?: Readonly<Record<string, ToolArgument>>; required?: readonly string[] }
+/** Los argumentos tal como los declara la herramienta: solo los suyos, de texto y dentro de su tamaño o de sus valores, y los obligatorios. */
+function readArguments(tool: ToolArguments, raw: unknown): Record<string, string> | string {
   const input = raw ?? {}
   if (!isRecord(input)) return 'invalid arguments'
-  const properties = query.properties ?? {}
+  const properties = tool.properties ?? {}
   const args: Record<string, string> = {}
   for (const [name, value] of Object.entries(input)) {
     const spec = Object.hasOwn(properties, name) ? properties[name] : undefined
     if (!spec) return `unknown argument ${name.slice(0, 40)}`
     // PostgreSQL no guarda el carácter nulo.
-    if (typeof value !== 'string' || value.includes('\0') || [...value].length > (spec.maxLength ?? 200)) return `invalid argument ${name}`
+    if (typeof value !== 'string' || value.includes('\0') || [...value].length > (spec.maxLength ?? 200) || (spec.values && !spec.values.includes(value))) return `invalid argument ${name}`
     args[name] = value
   }
-  for (const name of query.required ?? []) if (!args[name]?.trim()) return `missing argument ${name}`
+  for (const name of tool.required ?? []) if (args[name] === undefined || (!args[name].trim() && !properties[name].blank)) return `missing argument ${name}`
   return args
 }
 

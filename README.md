@@ -69,7 +69,7 @@ Un cliente del negocio pregunta a su asistente (hoy, Muse) y el conector de ese 
 
 Las consultas `customer` necesitan además `customerCandidates`, que dice cómo encontrar los clientes candidatos por teléfono; la comparación exacta la hace la base. Ejemplo y reglas: `template/AGENTS.md` §4.
 
-**Añadir una operación**, algo que el cliente puede hacer, como reservar. Una entrada en `operations`, con una sola función `run` que la hace y devuelve sus condiciones. La base la publica en dos pasos: preparar enseña al cliente las condiciones exactas sin cambiar nada, y confirmar la hace una sola vez, y solo si no han cambiado. Se ofrece a quien llega con el teléfono verificado, como por WhatsApp.
+**Añadir una operación**, algo que el cliente puede hacer, como reservar. Una entrada en `operations`, con una sola función `run` que la hace y devuelve sus condiciones. La base la publica en dos pasos: preparar enseña al cliente las condiciones exactas sin cambiar nada, y confirmar la hace una sola vez, en el mensaje siguiente del cliente y con las palabras con las que dice que sí, y solo si no han cambiado. Se ofrece a quien llega con el teléfono verificado, como por WhatsApp.
 
 **Crear la clave en el servidor**, una por conector, con el rol propietario, que solo lleva el servicio `migrate`:
 

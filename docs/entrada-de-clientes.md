@@ -28,9 +28,9 @@ Es el mismo para el conector de Muse, el de WhatsApp y cualquier otro canal:
 - **Respuesta.** La respuesta útil va en `result.structuredContent`, que es el objeto que devuelve la consulta. También
   va en `result.content` como texto, y `isError` es `false`. Solo es `true` cuando una operación se rechaza (ver «Preparar
   y confirmar»).
-- **Errores de quien llama.** Unos argumentos que no casan con lo declarado (de más, que no son texto, demasiado largos
-  o que faltan) se contestan con el error JSON-RPC `-32602`. Una consulta desconocida, también. Un método desconocido
-  es `-32601`. Lo que no es JSON-RPC recibe `400`.
+- **Errores de quien llama.** Unos argumentos que no casan con lo declarado (de más, que no son texto, demasiado largos,
+  que faltan o con un valor que no está en la lista) se contestan con el error JSON-RPC `-32602`. Una consulta
+  desconocida, también. Un método desconocido es `-32601`. Lo que no es JSON-RPC recibe `400`.
 - **Errores de la app.** Una consulta que falla da `503` sin detalles; por qué, en el registro (ver «Lo que queda escrito de
   un fallo»). Una respuesta de más de 64 KB es el error
   `-32603`.
@@ -147,16 +147,18 @@ devuelve sus condiciones. La base la convierte en dos herramientas y añade una 
 | Herramienta | Qué hace |
 | --- | --- |
 | `<esquema>_prepare_<nombre>` | Comprueba la petición y contesta con las condiciones exactas (`terms`) y un `proposal_id`. No cambia nada |
-| `<esquema>_confirm_<nombre>` | Hace lo que se preparó. Solo recibe el `proposal_id` |
+| `<esquema>_confirm_<nombre>` | Hace lo que se preparó. Recibe el `proposal_id`, las palabras del cliente y qué son (ver «El «sí» del cliente») |
 | `<esquema>_get_pending_proposal` | Lo preparado y sin confirmar en esta conversación (`pending`) y lo último confirmado (`last_result`) |
 
 Los nombres, los códigos y las reglas son los mismos que usa Boksia: un agente que sabe reservar en una app, sabe en otra.
 
 **Al preparar**, la base ejecuta `run` de verdad, se queda con las condiciones y **lo deshace**. Así las condiciones son
-las reales, con todas las reglas del módulo, y no una estimación escrita aparte. La propuesta vale 2 horas.
+las reales, con todas las reglas del módulo, y no una estimación escrita aparte. La propuesta vale para el turno siguiente, y
+solo para ese (ver «El turno»).
 
-**Al confirmar**, vuelve a ejecutar `run` con los argumentos guardados. Si las condiciones ya no son las que vio el
-cliente, deshace y contesta `terms_changed`. Si son las mismas, guarda la operación y su resultado a la vez.
+**Al confirmar**, mira primero las palabras del cliente y rechaza las que no son un «sí». Después vuelve a ejecutar `run` con
+los argumentos guardados. Si las condiciones ya no son las que vio el cliente, deshace y contesta `terms_changed`. Si son las
+mismas, guarda la operación y su resultado a la vez.
 
 Lo que se garantiza:
 
@@ -164,11 +166,48 @@ Lo que se garantiza:
   vuelve a hacer nada. Pasado el día, da `proposal_not_found`, y tampoco hace nada.
 - **El cliente ha podido contestar.** No se confirma en el mismo turno que preparó (`confirmation_same_turn`), y en un
   turno solo se prepara una cosa (`proposal_same_turn`).
+- **Contesta a lo que acaba de ver.** Solo se confirma en el turno siguiente al que preparó. Si entre las condiciones y el
+  «sí» hay otro mensaje, se prepara de nuevo.
+- **Una cifra suelta no confirma nada.** Tampoco lo que el propio agente dice que es un cambio o que no está claro
+  (`not_accepted`).
 - **Hay una sola propuesta viva por cliente y conversación.** Preparar otra cosa en un turno posterior retira la
   anterior, también si se rechaza: un «sí» no puede caer en algo que el cliente ya había cambiado.
 - **La propuesta es de quien la pidió:** ese teléfono, en esa conversación, con esa empresa y para esa operación.
 
-Lo que **no** se garantiza: que el cliente dijera que sí. Eso lo entiende el agente, y nadie más lo comprueba.
+Lo que **no** se garantiza: que el cliente dijera que sí. Sus palabras las copia el agente, y qué son (`words_are`) lo dice
+él. Baja mucho el fallo, pero no es una garantía: si se equivoca al decirlo, o copia unas palabras que no son, la base no lo
+sabe.
+
+### El «sí» del cliente
+
+`<esquema>_confirm_<nombre>` tiene tres argumentos, los tres obligatorios y en este orden:
+
+| Argumento | Qué es |
+| --- | --- |
+| `proposal_id` | La propuesta que se confirma |
+| `customer_words` | Las palabras del cliente que dicen que sí, copiadas tal cual: su mensaje o la parte que lo dice. 500 caracteres como mucho |
+| `words_are` | Qué son esas palabras: `yes` (acepta las condiciones como se le enseñaron), `change` (da otra hora, fecha, nombre o cantidad, en cifras o en letras) o `unclear` (cualquier otra cosa) |
+
+Valen como un «sí» solo si `words_are` es `yes` y en `customer_words` hay alguna letra o algún emoji. No cuentan la «h» que va
+detrás de una cifra, `º` ni `ª`. Así, «sí», «ok», «👍», «да» o «a las 11» pasan; «3», «10h», «10h30», «3º», «3️⃣», «¿?» o nada, no.
+Lo decide una función aparte, `isAcceptance`.
+
+Si no valen, la respuesta es `not_accepted`: no se hace nada y se borra la propuesta viva de esa conversación, aunque el
+`proposal_id` viniera mal copiado. Una preparada en ese mismo turno no se borra nunca, porque el cliente todavía no la ha
+visto. La frase dice qué hacer según lo que sea `words_are`: preparar lo que quiere ahora, o preparar lo mismo y volver a
+preguntar. Se puede hacer en ese mismo turno.
+
+Las cosas se miran en este orden:
+
+1. Si ya estaba hecha, se devuelve el resultado guardado, sin mirar las palabras.
+2. Si se preparó en este mismo turno, `confirmation_same_turn`, y la propuesta sigue.
+3. Si las palabras no valen, `not_accepted`.
+4. Lo demás: si existe, si ha caducado, si las condiciones han cambiado, y hacerla.
+
+Si falta un argumento, o `words_are` no es uno de sus valores, es un error de quien llama (`-32602`) y la propuesta no se toca.
+`customer_words` puede llegar en blanco: no es un error, es un `not_accepted`.
+
+Las palabras del cliente **no se guardan ni se apuntan en ningún registro**, tampoco cuando se rechazan.
 
 ### Quién puede
 
@@ -191,15 +230,33 @@ Lo pone quien llama, nunca el modelo:
 | `Turn-Attempt` | El intento de ese turno, desde 1. Uno mayor retira lo que prepararon los anteriores: su respuesta no llegó al cliente |
 | `Context-Since` | Desde cuándo cuenta lo hablado. Una propuesta anterior ya no vale, por ejemplo porque ha contestado una persona del negocio |
 
+**Una propuesta solo se confirma en el turno siguiente.** El primer turno distinto del que la preparó es el de la respuesta. En
+cualquier otro posterior, la propuesta sin confirmar se borra al empezar, y después se contesta `proposal_not_found`.
+
+- Un turno empieza con su primera petición: `tools/list` o una llamada a cualquiera de las herramientas de operaciones. Una
+  llamada a una consulta del módulo no cuenta.
+- Un reintento (`Turn-Attempt`) es el mismo turno.
+- Las 2 horas de la propuesta (`expires_at`) son el máximo dentro de ese turno siguiente: si el cliente contesta más tarde,
+  `proposal_expired`.
+- El resultado de lo ya confirmado no depende de los turnos: vale un día.
+
+**Quien llama tiene que mandar el turno también en `tools/list`**, al empezar cada uno. Sin él, `tools/list` no ofrece las
+operaciones, aunque llamarlas con el turno sigue funcionando. Pero entonces la base no ve un turno en el que el agente no
+llame a ninguna herramienta de operaciones, y no lo cuenta: la propuesta seguiría viva un mensaje más.
+
 ### Las respuestas
 
 - **Preparada:** `{proposal_id, kind, terms, terms_data?, expires_at, next}`. `next` le dice al agente qué hacer ahora: enseñar
   las condiciones enteras, en el idioma en que escribe el cliente, preguntar si las confirma y terminar el turno. Salvo si
   alguien del negocio ya le ha dicho al cliente que eso no puede ser: entonces no las enseña, se lo dice y ofrece lo que sí
-  se puede. Va también en `pending`, al volver a mirar la propuesta. La base no comprueba nada de esto.
+  se puede. La base no comprueba nada de esto.
+- **Pendiente** (`pending`, al volver a mirar la propuesta): lo mismo, con uno de dos `next`. En el turno que la preparó, el de
+  arriba. En el siguiente, cuando el cliente ya ha contestado, otro que dice qué hacer según su mensaje: con un «sí» claro a
+  estas condiciones, confirmar sin volver a preparar; con un dato nuevo, preparar con él; con una pregunta y ningún «sí»,
+  preparar lo mismo y contestarla; si no lo quiere, nada.
 - **Hecha:** `{done: true, kind, proposal_id, result}`. Solo está hecha si dice `done: true`.
 - **Rechazada:** `isError: true` y `{error: {code, message, …}}`. No se ha hecho nada. Los códigos de la base son
-  `proposal_not_found`, `proposal_expired`, `terms_changed`, `proposal_same_turn`, `confirmation_same_turn`,
+  `proposal_not_found`, `proposal_expired`, `terms_changed`, `proposal_same_turn`, `confirmation_same_turn`, `not_accepted`,
   `customer_ambiguous`, `forbidden` y `validation_failed`. Los demás son del módulo (`slot_taken`…).
   - `proposal_not_found` tiene dos frases. Si en esa conversación hay una propuesta viva, de ese mismo teléfono, dice que
     el `proposal_id` no es el suyo y manda mirarla con `<esquema>_get_pending_proposal`: si es la que el cliente acaba de
@@ -216,9 +273,10 @@ y el sitio del código (`at`). El mensaje del error no se escribe, porque puede 
 
 ### Lo que queda guardado
 
-En `base_client_proposals`, y es de paso. Una propuesta se borra al caducar, a las 2 horas. Al confirmarla se vacía lo que
-dijo el cliente y queda el resultado durante un día. El teléfono no se guarda: solo la huella de teléfono y conversación.
-El módulo borra lo caducado cada hora.
+En `base_client_proposals`, y es de paso. Una propuesta sin confirmar se borra cuando pasa su turno de respuesta y, si no hay
+más mensajes, al caducar, a las 2 horas. Al confirmarla se vacía lo que se preparó y queda el resultado durante un día. El
+teléfono no se guarda: solo la huella de teléfono y conversación. Las palabras con las que aceptó, tampoco. El módulo borra lo
+caducado cada hora.
 
 ## Probar las consultas y las operaciones de un módulo
 
@@ -231,8 +289,12 @@ await migrate({ ownerUrl, runtimeRole, schema, migrations, baseMigrations: BASE_
 const client = await testClient({ door: clientDoor, schema, ownerUrl, pool, scope, phone: '+447700900123' })
 const { proposal_id } = await client.call('shop_prepare_booking', { slot: '10:00' }) as { proposal_id: string }
 client.nextMessage() // el cliente ha contestado: otro turno
-await client.call('shop_confirm_booking', { proposal_id })
+await client.confirm('shop_confirm_booking', proposal_id) // con un «sí»
 ```
+
+`confirm` pone por la prueba las palabras del cliente y qué son. Para probar otras, `call` con los tres argumentos. Lo preparado
+solo se confirma en el turno siguiente; para contar uno en el que el agente solo habla, llama a `tools()` antes del próximo
+`nextMessage()`, como hace un conector.
 
 Sin `phone`, pregunta como Muse: con una conexión y sin teléfono. Y si `run` falla, `call` lanza su error, que la entrada
 de verdad calla.

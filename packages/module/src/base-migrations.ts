@@ -22,6 +22,9 @@ import { sha256, type Migration } from './migrations'
  * la base que escribe el rol de ejecución, y la única en la que puede borrar (`BASE_RUNTIME_TABLES`): son datos de paso,
  * con lo que dijo el cliente, y se van a las 2 horas o, ya confirmados y vacíos, al día. Del cliente solo queda la huella
  * de su teléfono y su conversación. El índice único es la regla: una propuesta viva por cliente y conversación.
+ *
+ * 0004, el turno en que el cliente contesta a una propuesta (`answer_turn_id`): el primero distinto del que la preparó.
+ * Vacío, ese turno no ha llegado todavía. En cualquier otro posterior, la propuesta sin confirmar se borra.
  */
 const CLIENT_KEYS = `CREATE TABLE base_client_keys (
   key_hash bytea PRIMARY KEY CHECK (length(key_hash) = 32),
@@ -62,6 +65,9 @@ CREATE INDEX base_client_proposals_owner ON base_client_proposals (tenant_id, co
 CREATE INDEX base_client_proposals_expiry ON base_client_proposals (expires_at);
 `
 
+const CLIENT_PROPOSAL_ANSWER_TURN = `ALTER TABLE base_client_proposals ADD COLUMN answer_turn_id text;
+`
+
 const baseMigration = (version: number, name: string, sql: string): Migration =>
   ({ version, name, file: `base/${String(version).padStart(4, '0')}_${name}.sql`, sql, checksum: sha256(sql) })
 
@@ -69,4 +75,5 @@ export const BASE_MIGRATIONS: readonly Migration[] = Object.freeze([
   baseMigration(1, 'client_keys', CLIENT_KEYS),
   baseMigration(2, 'client_key_callers', CLIENT_KEY_CALLERS),
   baseMigration(3, 'client_proposals', CLIENT_PROPOSALS),
+  baseMigration(4, 'client_proposal_answer_turn', CLIENT_PROPOSAL_ANSWER_TURN),
 ])

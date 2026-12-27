@@ -27,7 +27,12 @@ export interface TestClient {
   tools(): Promise<string[]>
   /** La respuesta; si una operación se rechaza, `{ error: { code, … } }`. Unos argumentos que no casan o un fallo del módulo lanzan. */
   call(tool: string, args?: Record<string, string>): Promise<ClientAnswer>
-  /** El cliente escribe otra vez: empieza otro turno. Lo que se preparó en el anterior ya se puede confirmar. */
+  /** El cliente dice que sí: confirma lo preparado, con lo que pide la entrada. Para otras palabras (un cambio, una cifra), `call` con los tres argumentos. */
+  confirm(tool: string, proposalId: string): Promise<ClientAnswer>
+  /**
+   * El cliente escribe otra vez: empieza otro turno. Es el único en el que se puede confirmar lo que se preparó en el
+   * anterior. Un turno cuenta cuando se pide algo en él: si el agente solo habla, llama a `tools()`, como un conector.
+   */
   nextMessage(): void
 }
 
@@ -48,9 +53,11 @@ export async function testClient({ door, schema, ownerUrl, pool, scope, phone }:
     if (!body.result) throw new Error(`${method}: ${response.status} ${JSON.stringify(body.error)}`)
     return body.result
   }
+  const call: TestClient['call'] = async (tool, args = {}) => (await rpc('tools/call', { name: tool, arguments: args })).structuredContent as ClientAnswer
   return {
     tools: async () => ((await rpc('tools/list')).tools as { name: string }[]).map(tool => tool.name),
-    call: async (tool, args = {}) => (await rpc('tools/call', { name: tool, arguments: args })).structuredContent as ClientAnswer,
+    call,
+    confirm: (tool, proposalId) => call(tool, { proposal_id: proposalId, customer_words: 'Sí', words_are: 'yes' }),
     nextMessage: () => { turn += 1 },
   }
 }

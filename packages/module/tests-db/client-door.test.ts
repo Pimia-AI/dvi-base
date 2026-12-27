@@ -82,7 +82,7 @@ const keys: Record<string, { id: string; key: string }> = {}
 
 before(async () => {
   const result = await migrate({ ownerUrl, runtimeRole, schema: SCHEMA, migrations, baseMigrations: BASE_MIGRATIONS })
-  assert.deepEqual(result.base?.applied.map(m => m.name), ['client_keys', 'client_key_callers', 'client_proposals'])
+  assert.deepEqual(result.base?.applied.map(m => m.name), ['client_keys', 'client_key_callers', 'client_proposals', 'client_proposal_answer_turn'])
   await sql(ownerUrl, `INSERT INTO customers VALUES
     ('demo', '1', 'c-one', '+44 7700 900123'), ('demo', '1', 'c-twin-a', '+447700900200'), ('demo', '1', 'c-twin-b', '0044 7700 900 200'),
     ('demo', '1', 'c-other-country', '+34 7700 900300'), ('demo', '1', 'c-local', '07700 900400'), ('demo', '1', 'c-none', NULL),
@@ -234,7 +234,7 @@ test('el rol de ejecución solo lee las claves y el historial de la base: no pue
   await runtime.connect()
   try {
     assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_client_keys')).rows[0].n, 3)
-    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_migrations')).rows[0].n, 3)
+    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM base_migrations')).rows[0].n, BASE_MIGRATIONS.length)
     for (const text of [
       "INSERT INTO base_client_keys(key_hash, tenant_id, company_id) VALUES (sha256('mine'::bytea), 'demo', '1')",
       "UPDATE base_client_keys SET company_id = '2'", 'UPDATE base_client_keys SET verifies_phone = true', 'DELETE FROM base_client_keys', 'TRUNCATE base_client_keys',
@@ -267,12 +267,12 @@ test('/readyz con entrada de clientes comprueba también el historial de la base
 test('una base más nueva (con una migración de la base que esta versión no conoce): migrate la tolera y /readyz sigue listo', async () => {
   const schema = 'door_newer'
   const sql2 = 'CREATE TABLE base_future (id int PRIMARY KEY);'
-  const newer = [...BASE_MIGRATIONS, { version: 4, name: 'future', file: 'base/0004_future.sql', sql: sql2, checksum: sha256(sql2) }]
+  const newer = [...BASE_MIGRATIONS, { version: 5, name: 'future', file: 'base/0005_future.sql', sql: sql2, checksum: sha256(sql2) }]
   const first = await migrate({ ownerUrl, runtimeRole, schema, migrations, baseMigrations: newer })
-  assert.deepEqual(first.base?.applied.map(m => m.version), [1, 2, 3, 4])
+  assert.deepEqual(first.base?.applied.map(m => m.version), [1, 2, 3, 4, 5])
   // La versión anterior de la base: no aplica nada, no falla, y su /readyz está listo.
   const older = await migrate({ ownerUrl, runtimeRole, schema, migrations, baseMigrations: BASE_MIGRATIONS })
-  assert.deepEqual(older.base, { applied: [], alreadyApplied: 4 }); assert.deepEqual(older.applied, [])
+  assert.deepEqual(older.base, { applied: [], alreadyApplied: 5 }); assert.deepEqual(older.applied, [])
   const readyz = await createDiagnostics({ key: 'x', schema, migrations, baseMigrations: BASE_MIGRATIONS, databaseUrl: () => runtimeUrl }).readyz.GET(new Request('http://m/readyz'), {})
   assert.equal(readyz.status, 200)
   // Las tablas de la base que crea una migración nueva también quedan de solo lectura para el rol de ejecución.
