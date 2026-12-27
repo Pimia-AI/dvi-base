@@ -107,6 +107,11 @@ const NEXT = 'Nothing is done yet. Show the customer these terms, whole, ask whe
 const GONE = ' Any earlier proposal in this conversation is no longer pending.'
 
 const notFound = () => new OperationRefused('proposal_not_found', 'There is no such proposal pending in this conversation, so nothing was done now. It may have been done before: look at what the customer has before preparing it again, and ask for a new yes.')
+/**
+ * El mismo código cuando sí hay una propuesta viva: puede ser su identificador mal copiado, y volver a prepararla
+ * obligaría al cliente a decir que sí otra vez. No lleva el identificador bueno, para que el agente mire antes qué confirma.
+ */
+const notThePending = (schema: string) => new OperationRefused('proposal_not_found', `That proposal_id is not the one of the proposal pending in this conversation, or this is not the tool that confirms it, so nothing was done now. Call ${pendingToolName(schema)} and look at its terms. If they are the ones the customer has just accepted, copy its whole proposal_id and confirm it in this same turn. If they are not, show them to the customer, ask whether they confirm them and end your turn.`)
 
 export const toolNames = (schema: string, name: string) => ({ prepare: `${schema}_prepare_${name}`, confirm: `${schema}_confirm_${name}` })
 export const pendingToolName = (schema: string) => `${schema}_get_pending_proposal`
@@ -179,13 +184,23 @@ export function createOperations(operations: readonly ClientOperation[], schema:
     return { answer: shown(saved) }
   }
 
+  /** Si hay una propuesta viva: la misma que enseñaría `pending`, con el mismo dueño, `Context-Since` y plazo. */
+  async function hasPending(db: ClientDatabase, caller: OperationCaller): Promise<boolean> {
+    const { rows } = await db.query(
+      `SELECT 1 FROM base_client_proposals
+       WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND confirmed_at IS NULL AND prepared_at >= $4 AND expires_at > $5`,
+      [...owner(caller), caller.since, caller.arrived])
+    return rows.length > 0
+  }
+
   async function confirm(db: ClientDatabase, operation: ClientOperation, caller: OperationCaller, id: string): Promise<Settled> {
     const { rows: [found] } = await db.query<ProposalRow & { result: ClientAnswer | null }>(
       `SELECT id, kind, args, terms, terms_data, turn_id, expires_at, result FROM base_client_proposals
        WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND id = $4 AND kind = $5 AND coalesce(confirmed_at, prepared_at) >= $6`,
       [...owner(caller), id, operation.name, caller.since])
     const expired = found && found.expires_at <= caller.arrived
-    if (!found || (found.result && expired)) return { refusal: notFound() }
+    // Se mira con el cerrojo de `call` ya cogido: entre las dos consultas nadie prepara ni confirma por este cliente.
+    if (!found || (found.result && expired)) return { refusal: await hasPending(db, caller) ? notThePending(schema) : notFound() }
     if (found.result) return { answer: found.result }
     if (found.turn_id === caller.turn) return { refusal: new OperationRefused('confirmation_same_turn', 'The customer has not answered yet and nothing was done: show them the terms, end your turn and wait for their next message.') }
     if (expired) return { refusal: new OperationRefused('proposal_expired', 'The proposal expired and nothing was done: prepare it again, show the terms and ask for a new yes.') }
@@ -205,6 +220,7 @@ export function createOperations(operations: readonly ClientOperation[], schema:
        WHERE tenant_id = $1 AND company_id = $2 AND owner_hash = $3 AND id = $4 AND confirmed_at IS NULL RETURNING result`,
       [...owner(caller), id, caller.arrived, new Date(caller.arrived.getTime() + RESULT_TTL_MS), JSON.stringify(answer)])
     // Se contesta lo guardado: repetir la confirmación da exactamente la misma respuesta.
+    // Sin fila, la limpieza de lo caducado se ha llevado la propuesta entretanto: era la única viva, y ya no hay otra.
     return saved ? { answer: saved.result } : undo(notFound())
   }
 

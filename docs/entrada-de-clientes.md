@@ -198,6 +198,11 @@ Lo pone quien llama, nunca el modelo:
 - **Rechazada:** `isError: true` y `{error: {code, message, …}}`. No se ha hecho nada. Los códigos de la base son
   `proposal_not_found`, `proposal_expired`, `terms_changed`, `proposal_same_turn`, `confirmation_same_turn`,
   `customer_ambiguous`, `forbidden` y `validation_failed`. Los demás son del módulo (`slot_taken`…).
+  - `proposal_not_found` tiene dos frases. Si en esa conversación hay una propuesta viva, de ese mismo teléfono, dice que
+    el `proposal_id` no es el suyo y manda mirarla con `<esquema>_get_pending_proposal`: si es la que el cliente acaba de
+    aceptar, se confirma en ese mismo turno, sin pedirle otro «sí». Es lo que pasa cuando el agente copia mal el
+    identificador. La frase no lleva el bueno, y uno parecido nunca vale. Si no hay ninguna viva, dice que puede estar ya
+    hecha y que se mire antes de volver a preparar.
 - **No se sabe:** `503` con `Retry-After: 2`. Repetir la misma llamada, con el mismo turno, es seguro.
 
 ### Lo que queda escrito de un fallo

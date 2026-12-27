@@ -81,8 +81,8 @@ before(async () => {
   await migrate({ ownerUrl, runtimeRole, schema: SCHEMA, migrations, baseMigrations: BASE_MIGRATIONS })
   await owner.query(`INSERT INTO prices VALUES ('demo', '1', 20), ('demo', '2', 30)`)
   await owner.query(`INSERT INTO people VALUES ('demo', '1', 'c-marta', '${MARTA}'), ('demo', '1', 'c-twin-a', '${TWINS}'), ('demo', '1', 'c-twin-b', '${TWINS}')`)
-  for (const [name, company, verifiesPhone] of [['one', '1', true], ['two', '2', true], ['muse', '1', false]] as const) {
-    keys[name] = (await createClientKey(ownerUrl, SCHEMA, { tenant: 'demo', company, caller: verifiesPhone ? 'whatsapp' : 'muse', verifiesPhone })).key
+  for (const [name, company, verifiesPhone, tenant] of [['one', '1', true, 'demo'], ['two', '2', true, 'demo'], ['other', '1', true, 'other'], ['muse', '1', false, 'demo']] as const) {
+    keys[name] = (await createClientKey(ownerUrl, SCHEMA, { tenant, company, caller: verifiesPhone ? 'whatsapp' : 'muse', verifiesPhone })).key
   }
   server = createModuleServer({ routes: [], handlers: {} }, { clientDoor: createClientDoor(door, { schema: SCHEMA, database: () => pool, onFailure: (_, tool) => failures.push(tool) }) })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -109,6 +109,11 @@ const call = (tool: string, args: Record<string, string>, turn: Turn) => rpc('to
 const book = (slot: string, turn: Turn, name = 'Marta') => call('prepare_booking', { slot, name }, turn)
 const pending = async (turn: Turn) => (await call('get_pending_proposal', {}, turn)).answer
 const bookings = async () => (await owner.query<{ slot: string; name: string; phone: string; company_id: string; cancelled: boolean }>('SELECT company_id, phone, slot, name, cancelled FROM bookings ORDER BY id')).rows
+/** Las frases, enteras: el agente decide con ellas qué hacer, y cambiar una es cambiar lo que hace. */
+const NONE_PENDING = 'There is no such proposal pending in this conversation, so nothing was done now. It may have been done before: look at what the customer has before preparing it again, and ask for a new yes.'
+const OTHER_PENDING = 'That proposal_id is not the one of the proposal pending in this conversation, or this is not the tool that confirms it, so nothing was done now. Call desk_cases_get_pending_proposal and look at its terms. If they are the ones the customer has just accepted, copy its whole proposal_id and confirm it in this same turn. If they are not, show them to the customer, ask whether they confirm them and end your turn.'
+const notFound = (message: string) => ({ code: 'proposal_not_found', message })
+const UNKNOWN = `prp_${'0'.repeat(24)}`
 const age = (interval: string) => owner.query(`UPDATE base_client_proposals SET prepared_at = prepared_at - $1::interval, confirmed_at = confirmed_at - $1::interval, expires_at = expires_at - $1::interval`, [interval])
 
 test('preparar enseña las condiciones y no cambia nada; el «sí», en otro turno, lo hace, y la reserva es la que se enseñó', async () => {
@@ -196,6 +201,60 @@ test('una propuesta es de su cliente, su conversación, su empresa y su operaci�
   assert.equal((await bookings())[0].cancelled, false)
   assert.deepEqual((await call('confirm_cancellation', { proposal_id: cancel.answer.proposal_id }, { turn: 't4' })).answer.result, { slot: '10:00', cancelled: true })
   assert.equal((await bookings())[0].cancelled, true)
+})
+
+test('con una propuesta viva, un identificador que no es el suyo no hace nada y dice dónde mirar; con el bueno, se confirma en el mismo turno', async () => {
+  const { answer } = await book('10:00', { turn: 't1' })
+  const id: string = answer.proposal_id
+  // Ni el que solo se parece: una cifra cambiada, cortado, en mayúsculas o con un espacio.
+  const near = [`${id.slice(0, -1)}${id.endsWith('0') ? '1' : '0'}`, id.slice(0, -1), id.toUpperCase(), `${id} `, id.replace('prp_', ''), UNKNOWN]
+  for (const proposal_id of near) {
+    const reply = await call('confirm_booking', { proposal_id }, { turn: 't2' })
+    assert.equal(reply.result.isError, true, proposal_id); assert.deepEqual(reply.error, notFound(OTHER_PENDING), proposal_id)
+    assert.ok(!JSON.stringify(reply.body).includes(id.replace('prp_', '')), 'no lleva el identificador de la viva')
+  }
+  // El suyo con la herramienta de otra operación, tampoco.
+  assert.deepEqual((await call('confirm_cancellation', { proposal_id: id }, { turn: 't2' })).error, notFound(OTHER_PENDING))
+  assert.deepEqual(await bookings(), [])
+  // La viva sigue como estaba, y haciendo lo que dice la frase el «sí» del cliente vale.
+  const { pending: live } = await pending({ turn: 't2' })
+  assert.deepEqual(live, answer)
+  assert.equal((await call('confirm_booking', { proposal_id: live.proposal_id }, { turn: 't2' })).answer.done, true)
+  assert.equal((await bookings()).length, 1)
+})
+
+test('el identificador de una propuesta retirada, con otra viva, tampoco la confirma; ni seguir la frase en el turno que la preparó', async () => {
+  const ten = await book('10:00', { turn: 't1' }), eleven = await book('11:00', { turn: 't2' })
+  assert.deepEqual((await call('confirm_booking', { proposal_id: ten.answer.proposal_id }, { turn: 't2' })).error, notFound(OTHER_PENDING))
+  assert.equal((await call('confirm_booking', { proposal_id: eleven.answer.proposal_id }, { turn: 't2' })).error.code, 'confirmation_same_turn')
+  assert.deepEqual((await call('confirm_booking', { proposal_id: ten.answer.proposal_id }, { turn: 't3' })).error, notFound(OTHER_PENDING))
+  assert.deepEqual(await bookings(), [])
+})
+
+test('sin una propuesta viva, la frase de siempre: sin preparar nada, ya confirmada, anterior a Context-Since o caducada', async () => {
+  const unknown = async (turn: Turn) => (await call('confirm_booking', { proposal_id: UNKNOWN }, turn)).error
+  assert.deepEqual(await unknown({ turn: 't1' }), notFound(NONE_PENDING), 'sin preparar nada')
+  const ten = await book('10:00', { turn: 't1' })
+  await call('confirm_booking', { proposal_id: ten.answer.proposal_id }, { turn: 't2' })
+  assert.deepEqual(await unknown({ turn: 't3' }), notFound(NONE_PENDING), 'ya confirmada')
+  const eleven = await book('11:00', { turn: 't3' })
+  const since = new Date(Date.now() + 1000).toISOString()
+  for (const proposal_id of [UNKNOWN, eleven.answer.proposal_id]) assert.deepEqual((await call('confirm_booking', { proposal_id }, { turn: 't4', since })).error, notFound(NONE_PENDING), 'anterior a Context-Since')
+  assert.deepEqual(await unknown({ turn: 't4' }), notFound(OTHER_PENDING), 'la misma, sin esa cabecera, sí está viva')
+  await age('2 hours')
+  assert.deepEqual(await unknown({ turn: 't4' }), notFound(NONE_PENDING), 'caducada')
+})
+
+test('la propuesta viva de otra conversación, otro teléfono, otra empresa u otra instancia no se nota: la frase de siempre', async () => {
+  const { answer: { proposal_id: id } } = await book('10:00', { turn: 't1' })
+  for (const [label, turn] of [
+    ['otra conversación', { turn: 't2', conversation: 'c-2' }], ['otro teléfono', { turn: 't2', phone: JORGE }], ['otra empresa', { turn: 't2', key: 'two' }],
+    ['otra instancia, con la misma empresa', { turn: 't2', key: 'other' }],
+  ] as const) {
+    for (const proposal_id of [UNKNOWN, id]) assert.deepEqual((await call('confirm_booking', { proposal_id }, turn)).error, notFound(NONE_PENDING), label)
+  }
+  assert.deepEqual((await call('confirm_booking', { proposal_id: UNKNOWN }, { turn: 't2' })).error, notFound(OTHER_PENDING), 'y a su cliente, la otra')
+  assert.deepEqual(await bookings(), [])
 })
 
 test('caducan: la propuesta a las dos horas, y nada de lo dicho antes de Context-Since vale', async () => {
