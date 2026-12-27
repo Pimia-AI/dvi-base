@@ -18,6 +18,7 @@ export const BASE_ROUTES = [
   { name: 'readyz', path: '/readyz', methods: ['GET'] },
   { name: 'version', path: '/api/version', methods: ['GET'] },
   { name: 'session', path: '/api/session', methods: ['GET'] },
+  { name: 'moduleIdentity', path: '/.well-known/pimia-module', methods: ['GET'] },
 ] as const satisfies readonly RouteDef[]
 /** La entrada de clientes (`client-door.ts`): una ruta de la base que solo existe si el módulo declara consultas para clientes. */
 export const CLIENT_DOOR_ROUTE = { name: 'clientDoor', path: '/mcp', methods: ['POST'] } as const satisfies RouteDef

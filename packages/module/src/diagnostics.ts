@@ -2,6 +2,7 @@ import pg from 'pg'
 import { json, jsonError } from './http'
 import { BASE_HISTORY, checkHistory, readApplied, type AppliedMigration, type Migration } from './migrations'
 import type { Handler } from './server'
+import type { Manifest } from './manifest'
 /**
  * `/readyz` y `/api/version`: lo que el DVI y el `HEALTHCHECK` observan. `/readyz` conserva el nombre del de una vertical anterior
  * en producción, pero en vez de mirar columnas de tablas clínicas comprueba que la base
@@ -78,9 +79,20 @@ export function createDiagnostics(options: DiagnosticsOptions): { readyz: { GET:
   }
 }
 
-/** Sin diagnóstico configurado (un servidor de pruebas sin base): no está listo y no dice versión. */
-export const NO_DIAGNOSTICS: { readyz: { GET: Handler }; version: { GET: Handler }; session: { GET: Handler } } = {
+/**
+ * `/.well-known/pimia-module`: qué módulo responde en esta dirección, `{module: "owner/key"}`, la misma audiencia del
+ * token de módulo. Es pública: Pimia ERP la lee antes de publicar una versión con la vertical en producción, para no
+ * mandar a las personas de los clientes a una dirección que no es la del módulo. No toca la base ni pide token.
+ */
+export function createIdentity(manifest: Pick<Manifest, 'owner' | 'key'>): { GET: Handler } {
+  const module = `${manifest.owner}/${manifest.key}`
+  return { GET: async () => json({ module }) }
+}
+
+/** Sin diagnóstico configurado (un servidor de pruebas sin base): no está listo, y no dice versión ni qué módulo es. */
+export const NO_DIAGNOSTICS: { readyz: { GET: Handler }; version: { GET: Handler }; session: { GET: Handler }; moduleIdentity: { GET: Handler } } = {
   readyz: { GET: async () => json({ status: 'unavailable' }, 503, { 'Retry-After': '5' }) },
   version: { GET: async () => jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.') },
   session: { GET: async () => jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.') },
+  moduleIdentity: { GET: async () => jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.') },
 }

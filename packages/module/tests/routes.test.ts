@@ -17,6 +17,7 @@ const TABLE: [string, string[], string, Record<string, string>][] = [
   ['/readyz', ['GET'], 'readyz', {}],
   ['/api/version', ['GET'], 'version', {}],
   ['/api/session', ['GET'], 'session', {}],
+  ['/.well-known/pimia-module', ['GET'], 'moduleIdentity', {}],
   ['/api/notes', ['GET', 'POST'], 'notes', {}],
   [`/api/notes/${id}`, ['GET', 'PUT'], 'note', { noteId: id }],
   [`/api/notes/${id}/comments`, ['GET', 'POST'], 'comments', { noteId: id }],
@@ -27,7 +28,7 @@ const TABLE: [string, string[], string, Record<string, string>][] = [
 
 test('la tabla cerrada: cada ruta con sus métodos; con otro método, 405 con Allow', () => {
   assert.deepEqual(table.routes.map(route => [route.path, [...route.methods]]), [
-    ['/healthz', ['GET']], ['/readyz', ['GET']], ['/api/version', ['GET']], ['/api/session', ['GET']],
+    ['/healthz', ['GET']], ['/readyz', ['GET']], ['/api/version', ['GET']], ['/api/session', ['GET']], ['/.well-known/pimia-module', ['GET']],
     ['/api/notes', ['GET', 'POST']], ['/api/notes/:noteId', ['GET', 'PUT']],
     ['/api/notes/:noteId/comments', ['GET', 'POST']], ['/api/notes/:noteId/comments/:itemId', ['PUT']],
     ['/api/notes/:noteId/tags', ['GET', 'POST']], ['/api/notes/:noteId/tags/:itemId', ['PUT']],
@@ -83,7 +84,7 @@ test('todo lo demás es 404, sin normalizar nada: ni páginas, ni lo que un fram
     '/healthz;x', '/api/notes;x', `/api/notes/${id}/comments;x`,
     // Subrutas que no existen.
     '/api', '/api/nada', '/api/notess', '/api/notes/x/y/z/w', `/api/notes/${id}/historial`,
-    `/api/notes/${id}/comments/${rid}/extra`, `/api/notes/${id}/tags/${rid}/x`, '/healthz/x', '/readyz/x', '/api/version/x', '/api/versions', '/listo', '/healthzx', '/healthz#x',
+    `/api/notes/${id}/comments/${rid}/extra`, `/api/notes/${id}/tags/${rid}/x`, '/healthz/x', '/.well-known', '/.well-known/pimia-module/', '/.well-known/pimia-module/x', '/readyz/x', '/api/version/x', '/api/versions', '/listo', '/healthzx', '/healthz#x',
     // Ni `*` ni la forma absoluta.
     '*', 'http://evil.example/healthz', 'https://evil.example/api/notes', 'healthz', '?/healthz',
   ]

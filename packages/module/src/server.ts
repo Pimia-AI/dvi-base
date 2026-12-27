@@ -25,7 +25,7 @@ type MethodHandlers<R extends RouteDef> = { [M in R['methods'][number]]: Handler
 export type HandlersFor<R extends readonly RouteDef[]> = { [K in R[number] as K['name']]: MethodHandlers<K> }
 export interface ModuleDefinition<R extends readonly RouteDef[] = readonly RouteDef[]> { routes: R; handlers: HandlersFor<R> }
 /** Los handlers de las rutas de la base. El arranque pone `/readyz` y `/api/version` con su base; las pruebas pueden sustituirlos. */
-export interface BaseHandlers { healthz: { GET: Handler }; readyz: { GET: Handler }; version: { GET: Handler }; session: { GET: Handler } }
+export interface BaseHandlers { healthz: { GET: Handler }; readyz: { GET: Handler }; version: { GET: Handler }; session: { GET: Handler }; moduleIdentity: { GET: Handler } }
 
 export const MAX_BODY_BYTES = 64 * 1024
 /** Lo único que el módulo lee de la petición: ni cookies, ni `host`, ni `x-forwarded-*`. */
