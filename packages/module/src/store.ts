@@ -36,7 +36,11 @@ export function modulePool(): pg.Pool {
       // El esquema viene de `module.json`, ya validado como identificador en minúsculas.
       options: `-c search_path=${configured.schema}`,
     })
+    // PostgreSQL puede cortar una conexión (se reinicia, o alguien la termina), y un 'error' que no escucha nadie tira el
+    // proceso. El del pool cubre las conexiones libres; el de cada conexión, la que está en uso: su trabajo falla y sale
+    // como 503. 'connect' llega una vez por conexión, al abrirla.
     pool.on('error', () => {})
+    pool.on('connect', client => client.on('error', () => {}))
   }
   return pool
 }
