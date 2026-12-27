@@ -193,7 +193,10 @@ Lo pone quien llama, nunca el modelo:
 
 ### Las respuestas
 
-- **Preparada:** `{proposal_id, kind, terms, terms_data?, expires_at, next}`.
+- **Preparada:** `{proposal_id, kind, terms, terms_data?, expires_at, next}`. `next` le dice al agente qué hacer ahora: enseñar
+  las condiciones enteras, en el idioma en que escribe el cliente, preguntar si las confirma y terminar el turno. Salvo si
+  alguien del negocio ya le ha dicho al cliente que eso no puede ser: entonces no las enseña, se lo dice y ofrece lo que sí
+  se puede. Va también en `pending`, al volver a mirar la propuesta. La base no comprueba nada de esto.
 - **Hecha:** `{done: true, kind, proposal_id, result}`. Solo está hecha si dice `done: true`.
 - **Rechazada:** `isError: true` y `{error: {code, message, …}}`. No se ha hecho nada. Los códigos de la base son
   `proposal_not_found`, `proposal_expired`, `terms_changed`, `proposal_same_turn`, `confirmation_same_turn`,

@@ -103,7 +103,8 @@ export const MAX_TOOL_DESCRIPTION = 1024
 /** Lo que le queda al módulo para describir una operación: con más, se cortarían las reglas de los dos pasos, que van al final. */
 export const MAX_OPERATION_DESCRIPTION = MAX_TOOL_DESCRIPTION - PREPARES.length
 const CONFIRMS = ' Call it only when the customer, in a message after seeing the terms, has clearly accepted them; «yes, but…» is not a yes: prepare again. It is done only if the answer has `done: true`. Calling it again with the same `proposal_id` never does it twice.'
-const NEXT = 'Nothing is done yet. Show the customer these terms, whole, ask whether they confirm them and end your turn.'
+/** Va con las condiciones, al prepararlas y al volver a mirarlas: es lo último que lee el agente antes de contestar al cliente. */
+const NEXT = 'Nothing is done yet. If someone from the business has already told the customer that this is not possible, do not show it or ask them to confirm it: tell them so, offer what is possible and end your turn. Otherwise show the customer these terms, whole and translated into the language they write in, ask whether they confirm them and end your turn.'
 const GONE = ' Any earlier proposal in this conversation is no longer pending.'
 
 const notFound = () => new OperationRefused('proposal_not_found', 'There is no such proposal pending in this conversation, so nothing was done now. It may have been done before: look at what the customer has before preparing it again, and ask for a new yes.')

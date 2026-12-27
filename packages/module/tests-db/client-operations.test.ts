@@ -110,6 +110,7 @@ const book = (slot: string, turn: Turn, name = 'Marta') => call('prepare_booking
 const pending = async (turn: Turn) => (await call('get_pending_proposal', {}, turn)).answer
 const bookings = async () => (await owner.query<{ slot: string; name: string; phone: string; company_id: string; cancelled: boolean }>('SELECT company_id, phone, slot, name, cancelled FROM bookings ORDER BY id')).rows
 /** Las frases, enteras: el agente decide con ellas qué hacer, y cambiar una es cambiar lo que hace. */
+const NEXT = 'Nothing is done yet. If someone from the business has already told the customer that this is not possible, do not show it or ask them to confirm it: tell them so, offer what is possible and end your turn. Otherwise show the customer these terms, whole and translated into the language they write in, ask whether they confirm them and end your turn.'
 const NONE_PENDING = 'There is no such proposal pending in this conversation, so nothing was done now. It may have been done before: look at what the customer has before preparing it again, and ask for a new yes.'
 const OTHER_PENDING = 'That proposal_id is not the one of the proposal pending in this conversation, or this is not the tool that confirms it, so nothing was done now. Call desk_cases_get_pending_proposal and look at its terms. If they are the ones the customer has just accepted, copy its whole proposal_id and confirm it in this same turn. If they are not, show them to the customer, ask whether they confirm them and end your turn.'
 const notFound = (message: string) => ({ code: 'proposal_not_found', message })
@@ -121,7 +122,8 @@ test('preparar enseña las condiciones y no cambia nada; el «sí», en otro tur
   assert.equal(prepared.status, 200); assert.equal(prepared.result.isError, false)
   const { proposal_id: id, expires_at: expires, next, ...rest } = prepared.answer
   assert.deepEqual(rest, { kind: 'booking', terms: 'Slot 10:00 for Marta: 20 €.', terms_data: { slot: '10:00', price: 20 } })
-  assert.match(id, /^prp_[0-9a-f]{24}$/); assert.match(next, /Nothing is done yet/)
+  assert.match(id, /^prp_[0-9a-f]{24}$/); assert.equal(next, NEXT)
+  assert.equal((await pending({ turn: 't1' })).pending.next, NEXT, 'y al volver a mirarla')
   assert.ok(Math.abs(Date.parse(expires) - Date.now() - 2 * 3_600_000) < 10_000, 'vale dos horas')
   assert.deepEqual(received, { args: { slot: '10:00', name: 'Marta' }, phone: MARTA, customer: 'c-marta', scope: { tenantId: 'demo', companyId: '1' } })
   assert.deepEqual(await bookings(), [], 'preparar no deja nada')
