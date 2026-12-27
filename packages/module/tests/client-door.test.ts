@@ -17,7 +17,7 @@ import {
   checkClientDoor, createClientDoor, describeFailure, hashClientKey, identifyClient, normalizePhone, ClientDoorError, MAX_CLIENT_QUERIES,
   type ClientDoor, type ClientQuery, type CustomerCandidate,
 } from '../src/client-door'
-import type { ClientOperation } from '../src/client-operations'
+import { MAX_OPERATION_DESCRIPTION, type ClientOperation } from '../src/client-operations'
 import { createModuleServer, type Handler } from '../src/server'
 import { createRouteTable } from '../src/routes'
 import { call } from './helpers'
@@ -154,6 +154,26 @@ test('lo que declara el módulo se comprueba: nombres con el esquema delante, pa
   assert.doesNotThrow(withOperations([operation], Array.from({ length: MAX_CLIENT_QUERIES - 3 }, (_, i) => ({ ...ok, name: `shop_q${i}` }))))
   // Y, al crear la entrada, lo mismo.
   assert.throws(() => createClientDoor({ queries: [{ ...ok, name: 'status' }] }, { schema: 'shop', database: () => fakePool().pool }), ClientDoorError)
+})
+
+test('la descripción de una operación deja sitio a las reglas de los dos pasos: ninguna herramienta pasa de los 1024 caracteres que leen los agentes', async () => {
+  const run = async () => ({ terms: 'x', result: {} })
+  const withDescription = (length: number, name = 'booking'): ClientDoor => ({ queries: [], operations: [{ name, description: 'x'.repeat(length), run }] })
+  // En el límite exacto, y con el nombre más largo que cabe, se publica entera y acaba en la última regla.
+  const handler = createClientDoor(withDescription(MAX_OPERATION_DESCRIPTION, 'x'.repeat(35)), { schema: 'shop', database: () => fakePool().pool })
+  const turn = { 'conversation-id': 'c-1', 'turn-id': 't-1' }
+  const { result } = await (await handler(mcp({ ...verifiedPhone('+447700900123'), ...turn }, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, PHONE_KEY), {})).json()
+  const [pending, prepare, confirm] = result.tools.map((tool: { description: string }) => tool.description) as string[]
+  assert.equal(prepare.length, 1024); assert.match(prepare, /^x+ It changes and reserves nothing: .* even when it is refused\.$/)
+  // Las otras dos no llevan texto del módulo: solo cambian con los nombres, de 48 como mucho.
+  assert.ok(pending.length <= 1024, String(pending.length)); assert.ok(confirm.length <= 1024, String(confirm.length))
+  // Uno más, y el módulo no arranca: dice el tope y por qué.
+  assert.throws(() => checkClientDoor(withDescription(MAX_OPERATION_DESCRIPTION + 1), 'shop'), (error: unknown) => error instanceof ClientDoorError
+    && error.message.includes('operación "booking"') && error.message.includes(`de 1 a ${MAX_OPERATION_DESCRIPTION} caracteres`) && /cortan .* a 1024, .* las reglas de los dos pasos/.test(error.message))
+  // A una consulta la base no le añade nada: su tope sigue en 1000.
+  const query = (length: number): ClientDoor => ({ queries: [{ name: 'shop_status', audience: 'anyone', description: 'x'.repeat(length), run: async () => ({}) }] })
+  assert.doesNotThrow(() => checkClientDoor(query(1000), 'shop'))
+  assert.throws(() => checkClientDoor(query(1001), 'shop'), /consulta "shop_status": la descripción es un texto de 1 a 1000 caracteres$/)
 })
 
 test('sin clave válida, 401 y no se mira nada más: ni la base (si la clave no tiene forma), ni el cuerpo, ni las cabeceras del canal', async () => {

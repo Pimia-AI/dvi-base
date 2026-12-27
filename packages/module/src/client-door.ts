@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { ClientDoorError } from './client-door-error'
-import { createOperations, OperationRefused, pendingToolName, readCaller, toolNames, type ClientOperation } from './client-operations'
+import { createOperations, MAX_OPERATION_DESCRIPTION, MAX_TOOL_DESCRIPTION, OperationRefused, pendingToolName, readCaller, toolNames, type ClientOperation } from './client-operations'
 import { json, jsonError } from './http'
 import { readBearer } from './session'
 import type { Handler } from './server'
@@ -43,7 +43,7 @@ export interface CustomerContext extends AnyoneContext { /** La referencia del c
 interface QueryShape {
   /** Empieza por el esquema del módulo y un guion bajo (`notes_…`): un negocio puede tener varias apps. */
   name: string
-  /** Lo lee el asistente del cliente para decidir cuándo usarla. */
+  /** Lo lee el asistente del cliente para decidir cuándo usarla. 1000 caracteres como mucho. */
   description: string
   properties?: Readonly<Record<string, ClientQueryArgument>>
   required?: readonly string[]
@@ -158,8 +158,8 @@ export function checkClientDoor(door: ClientDoor, schema: string): void {
   // Cada operación son dos herramientas, y con alguna hay una más: la propuesta pendiente.
   if (door.queries.length + (operations.length ? operations.length * 2 + 1 : 0) > MAX_CLIENT_QUERIES) fail(`como mucho ${MAX_CLIENT_QUERIES} herramientas (una por consulta, dos por operación y una más si hay operaciones)`)
   const names = new Set<string>()
-  const checkShape = (where: string, shape: ClientQuery | ClientOperation) => {
-    if (!text(shape.description, 1000)) fail(`${where}: falta la descripción (1000 caracteres como mucho)`)
+  const checkShape = (where: string, shape: ClientQuery | ClientOperation, limit: number, why = '') => {
+    if (!text(shape.description, limit)) fail(`${where}: la descripción es un texto de 1 a ${limit} caracteres${why}`)
     if (typeof shape.run !== 'function') fail(`${where}: falta «run»`)
     const properties = shape.properties ?? {}
     if (!isRecord(properties) || Object.keys(properties).length > 16) fail(`${where}: «properties» es un objeto de hasta 16 argumentos`)
@@ -181,7 +181,7 @@ export function checkClientDoor(door: ClientDoor, schema: string): void {
     if (!TOOL_NAME.test(name) || tools.some(tool => !TOOL_NAME.test(tool))) fail(`${where}: el nombre va en minúsculas, cifras y _, y ${tools[0]} no puede pasar de 48 caracteres`)
     if (tools.some(tool => names.has(tool))) fail(`${where}: nombre repetido`)
     for (const tool of tools) names.add(tool)
-    checkShape(where, operation)
+    checkShape(where, operation, MAX_OPERATION_DESCRIPTION, `: los agentes cortan la de cada herramienta a ${MAX_TOOL_DESCRIPTION}, y detrás de esta van las reglas de los dos pasos, que añade la base`)
   }
   for (const query of door.queries) {
     const name = isRecord(query) && typeof query.name === 'string' ? query.name : ''
@@ -190,7 +190,7 @@ export function checkClientDoor(door: ClientDoor, schema: string): void {
     if (names.has(name)) fail(`${where}: nombre repetido`)
     names.add(name)
     if (!CLIENT_AUDIENCES.includes(query.audience)) fail(`${where}: «audience» es anyone, connection o customer`)
-    checkShape(where, query)
+    checkShape(where, query, 1000)
     if (query.audience === 'customer' && typeof door.customerCandidates !== 'function') fail(`${where}: una consulta de cliente necesita «customerCandidates»`)
   }
 }

@@ -47,7 +47,7 @@ export interface OperationOutcome {
 export interface ClientOperation {
   /** Qué es, en minúsculas, cifras y _: `booking` da `<esquema>_prepare_booking` y `<esquema>_confirm_booking`. */
   name: string
-  /** Lo lee el agente, en inglés: qué prepara y de dónde salen los argumentos. Las reglas de los dos pasos las añade la base. */
+  /** Lo lee el agente, en inglés: qué prepara y de dónde salen los argumentos. Las reglas de los dos pasos las añade la base detrás, y por eso su tope es `MAX_OPERATION_DESCRIPTION`. */
   description: string
   properties?: Readonly<Record<string, ClientQueryArgument>>
   required?: readonly string[]
@@ -98,6 +98,10 @@ interface ProposalRow { id: string; kind: string; args: Record<string, string>; 
 type Settled = { answer: ClientAnswer } | { refusal: OperationRefused }
 
 const PREPARES = ' It changes and reserves nothing: it checks the request and answers with its exact `terms` and a `proposal_id` valid for 2 hours. Show the customer the whole `terms`, translated only if they are not in their language, ask whether they confirm them, and end your turn. Prepare only one thing per turn. In a later turn, preparing anything drops the earlier proposal of this conversation, even when it is refused.'
+/** Los motores de los agentes cortan ahí la descripción de cada herramienta. */
+export const MAX_TOOL_DESCRIPTION = 1024
+/** Lo que le queda al módulo para describir una operación: con más, se cortarían las reglas de los dos pasos, que van al final. */
+export const MAX_OPERATION_DESCRIPTION = MAX_TOOL_DESCRIPTION - PREPARES.length
 const CONFIRMS = ' Call it only when the customer, in a message after seeing the terms, has clearly accepted them; «yes, but…» is not a yes: prepare again. It is done only if the answer has `done: true`. Calling it again with the same `proposal_id` never does it twice.'
 const NEXT = 'Nothing is done yet. Show the customer these terms, whole, ask whether they confirm them and end your turn.'
 const GONE = ' Any earlier proposal in this conversation is no longer pending.'

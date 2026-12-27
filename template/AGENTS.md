@@ -87,7 +87,8 @@ git ni en ningún otro sitio.
   Cada consulta lleva:
   - `name`: empieza por el esquema del módulo y `_` (`__SCHEMA___…`), con 48 caracteres como mucho. Si no, el módulo no
     arranca.
-  - `description`: la lee el asistente para decidir cuándo usarla. Va en inglés, como lo demás que lee el modelo.
+  - `description`: la lee el asistente para decidir cuándo usarla. Va en inglés, como lo demás que lee el modelo, y con
+    1.000 caracteres como mucho.
   - `properties`: sus argumentos, solo de texto (`{ type: 'string', description, maxLength? }`), y `required`.
   - `audience`: para quién es. La base lo hace cumplir antes de ejecutarla:
     - `anyone`: lo que no es personal. Recibe `{ db, scope, args }` y nada de quien pregunta.
@@ -155,6 +156,8 @@ git ni en ningún otro sitio.
   }]
   ```
 
+  - `description` es más corta que la de una consulta: hoy, 614 caracteres como mucho. Los agentes solo leen 1.024, y la
+    base añade detrás las reglas de los dos pasos: no las repitas. Si te pasas, el módulo no arranca y dice el tope.
   - `terms` lleva **todo** lo que el cliente acepta (qué, cuándo, a nombre de quién, precio), y solo eso. No pongas un id
     ni la hora de ahora: cambiarían entre los dos pasos y nunca se podría confirmar.
   - `run` se ejecuta dos veces. No hagas nada fuera de `db`: ni correos ni llamadas a otros servicios. Tampoco `BEGIN` ni

@@ -38,6 +38,9 @@ Es el mismo para el conector de Muse, el de WhatsApp y cualquier otro canal:
   anuncian así, y la base las ejecuta en una transacción de solo lectura: una consulta que intenta escribir falla. Se
   admiten como mucho 32 herramientas, con nombres de 48 caracteres como mucho: un módulo que se pasa no arranca. Y no se
   pasan respuestas de más de 64 KB.
+- **Lo que leen los agentes.** Sus motores cortan la descripción de cada herramienta a 1.024 caracteres. La de una
+  consulta puede tener 1.000. La de una operación, menos, porque la base le añade detrás las reglas de los dos pasos y
+  serían lo primero en cortarse: hoy, 614. Un módulo que se pasa no arranca, y el error dice el tope.
 
 Cabeceras que llegan al handler, **solo en esta ruta**: `Authorization: Bearer <clave>`, `Channel`,
 `Contact-Verification`, `Contact-Address`, `Contact-Phone`, `Contact-External-Id`, `Organization-Address` y

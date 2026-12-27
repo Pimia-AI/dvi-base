@@ -15,7 +15,7 @@ import pg from 'pg'
 import { BASE_MIGRATIONS } from '../src/base-migrations'
 import { createClientDoor, type ClientDoor } from '../src/client-door'
 import { createClientKey } from '../src/client-keys'
-import { OperationRefused, sweepProposals } from '../src/client-operations'
+import { MAX_TOOL_DESCRIPTION, OperationRefused, sweepProposals } from '../src/client-operations'
 import { migrate, readMigrations } from '../src/migrations'
 import { createModuleServer } from '../src/server'
 import { isUniqueViolation } from '../src/store'
@@ -241,7 +241,7 @@ test('las operaciones solo se ofrecen a quien puede llevarlas hasta el final; Mu
   const hints = Object.fromEntries(tools.map((tool: { name: string; annotations: Record<string, boolean> }) => [tool.name.replace('desk_cases_', ''), [tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint]]))
   assert.deepEqual(hints, { status: [true, undefined, undefined], get_pending_proposal: [true, false, true], prepare_booking: [true, false, true], confirm_booking: [false, false, true], prepare_cancellation: [true, false, true], confirm_cancellation: [false, true, true] })
   assert.deepEqual(tools[3].inputSchema.required, ['proposal_id']); assert.deepEqual(Object.keys(tools[3].inputSchema.properties), ['proposal_id'])
-  assert.ok(tools.every((tool: { description: string }) => tool.description.length < 4000))
+  assert.ok(tools.every((tool: { description: string }) => tool.description.length <= MAX_TOOL_DESCRIPTION), 'ninguna llega cortada al agente')
   // Y llamarlas sin poder no hace nada, y se dice.
   const refused = await call('prepare_booking', { slot: '10:00', name: 'x' }, muse)
   assert.equal(refused.error.code, 'forbidden'); assert.equal(refused.error.reason, 'channel')
