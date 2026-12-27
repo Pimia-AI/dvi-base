@@ -224,12 +224,14 @@ function Host({ config }: { config: Config }) {
         </div>
       </div>
 
-      <div className="pointer-events-none fixed right-4 bottom-4 z-10 grid gap-2" aria-live="polite">
+      {/* Un aviso no se queda las pulsaciones de lo que tiene debajo. En pantallas estrechas va sobre la cabecera, entre sus
+          dos botones: abajo taparía el «Guardar» de la pantalla del módulo. */}
+      <div className="pointer-events-none fixed inset-x-14 top-2 z-10 grid gap-2 md:inset-x-auto md:top-auto md:right-4 md:bottom-4" aria-live="polite">
         {toasts.map(t => {
           const Icon = t.kind === 'success' ? CircleCheck : t.kind === 'error' ? CircleAlert : Info
           return (
-            <div key={t.id} className="pointer-events-auto flex items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 py-2.5 text-[13.5px] shadow-lg shadow-foreground/5">
-              <Icon className={cn('size-4', t.kind === 'success' ? 'text-success' : t.kind === 'error' ? 'text-destructive' : 'text-info')} aria-hidden />
+            <div key={t.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 py-2.5 text-[13.5px] shadow-lg shadow-foreground/5">
+              <Icon className={cn('size-4 shrink-0', t.kind === 'success' ? 'text-success' : t.kind === 'error' ? 'text-destructive' : 'text-info')} aria-hidden />
               {t.text}
             </div>
           )
