@@ -1,0 +1,107 @@
+# Guía del agente: del encargo a un módulo que la persona puede abrir
+
+Eres el agente de un integrador de Pimia y te han pedido construir el módulo de una vertical. Esta guía va en orden y es pública: no necesitas ningún otro documento para llegar al final. Las reglas para escribir el módulo están en el `AGENTS.md` que trae el propio módulo.
+
+**Tres piezas:**
+- **Pimia ERP** pone la identidad, la empresa y los permisos.
+- **dvi-base** (este repositorio) pone el servidor, la base de datos, el kit visual y el arranque local.
+- **El taller** (`https://dvi.taskai.work`) es donde la persona ve la vertical y da los permisos. Tú le hablas por su MCP: `https://dvi-api.taskai.work/v1/mcp`.
+
+## 1. Conéctate al taller
+
+La persona ya ha creado la vertical en el taller. Necesitas una clave suya, que se llama *acceso del agente*.
+
+1. Si no la tienes, pídele que abra `https://dvi.taskai.work/acceso?action=issue`, cree **dos accesos** (uno para ti y otro para el verificador, que revisa tu trabajo) y pulse **Descargar** en cada uno. La clave nunca va por el chat.
+2. Mueve cada fichero a su sitio sin leerlo ni imprimirlo: `mkdir -p ~/.config/dvi`, `mv <fichero descargado> ~/.config/dvi/<nombre>` y `chmod 600 ~/.config/dvi/<nombre>`. Si tu sistema no te deja leer la carpeta de descargas, pide a la persona que lo arrastre ella a esa carpeta.
+3. Ponla en `DVI_TOKEN` solo en tu sesión: `export DVI_TOKEN="$(cat ~/.config/dvi/<nombre>)"`. Con Claude Code basta este `.mcp.json`, escrito tal cual, con `${DVI_TOKEN}` sin sustituir. El módulo ya lo trae:
+
+   ```json
+   { "mcpServers": { "dvi": { "type": "http", "url": "https://dvi-api.taskai.work/v1/mcp", "headers": { "Authorization": "Bearer ${DVI_TOKEN}" } } } }
+   ```
+
+4. Llama a `whoami`. Mira tres cosas:
+   - que la vertical salga en `verticals[]`. Si no sale, dale a la persona `https://dvi.taskai.work/verticales/<clave>/conectar-agente`: elige qué clave es el agente y cuál el verificador, y pulsa «Dar acceso durante 30 días»;
+   - `principal.integrator.pimia_integrator_name`: es el **nombre de integrador en Pimia**, que necesitas en el paso 2. Si es `null`, pídeselo a la persona: lo ve en el taller, en Cuenta → «Tu cuenta de Pimia»;
+   - el aviso `no_work_environment`: es normal al empezar. Aún no hay repositorio, y **lo vinculas tú** en el paso 4. No esperes a nadie.
+
+## 2. Crea el módulo
+
+Hacen falta Node 24 y Docker.
+
+```sh
+git clone https://github.com/Pimia-AI/dvi-base && cd dvi-base
+git rev-parse HEAD      # guárdalo: es el DVI_BASE_REF del paso 3
+npm run new-module -- <clave del módulo> --owner <nombre de integrador en Pimia> --name "<Nombre visible>"
+cd examples/<clave del módulo>
+npm run up              # arranque local; al terminar dice la URL
+npm run doctor
+```
+
+- La **clave del módulo** es la suya en Pimia y va en inglés (`tasks`). No tiene por qué ser la de la vertical en el taller (`tareas`). Elígela bien: no se cambia después.
+- Sin `--owner`, o con otro nombre, Pimia no registrará el módulo.
+
+Lee el `AGENTS.md` del módulo y construye el dominio. Se prueba entero en local, con un doble de Pimia.
+
+## 3. Dale su repositorio
+
+La carpeta del módulo es la raíz de un repositorio nuevo, en la cuenta u organización de GitHub de la persona. Acuerda con ella el nombre antes de crearlo.
+
+1. Crea en el repositorio la variable de GitHub Actions `DVI_BASE_REF` con el commit del paso 2. Es la única que hace falta: ningún secreto.
+2. Sube el módulo a `main`. Ese primer empuje ya comprueba que la imagen construye.
+3. El taller tiene que poder leerlo, y eso lo da la persona. Dale este enlace y explícaselo en una frase: `https://dvi.taskai.work/cuenta/github/acceso?repository=<propietario>%2F<repositorio>`. En GitHub marca el repositorio y pulsa «Save»; al volver al taller, confirma que es suyo.
+
+## 4. Vincúlalo y da de alta el módulo
+
+Lo haces tú, con las herramientas del MCP. `<commit>` son los 40 caracteres del último commit de `main`:
+
+```
+vincular             {"vertical": "<clave de la vertical>", "entorno_tipo": "repo", "referencia": "github.com/<propietario>/<repositorio>", "detalle": "<commit>", "papel": "modulo_pimia"}
+registrar_entregable {"vertical": "<clave de la vertical>", "accion": "alta", "tipo": "modulo_backend", "clave": "<clave del módulo>", "nombre": "<Nombre visible>"}
+retomar              {"vertical": "<clave de la vertical>"}
+```
+
+`retomar` te dice en `module_cycle` qué falta y a quién le toca. Vuelve a él siempre que dudes.
+
+## 5. Saca la primera versión
+
+```sh
+git tag v1 && git push origin v1
+```
+
+GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un minuto o dos y sin clave. No registres tú la versión. Compruébalo con `get_erp_module`: el módulo tiene que salir `registered`. Si no, `last_attempt.error_code` dice por qué.
+
+## 6. Instálala y que la persona la abra
+
+1. Instala la imagen en el servidor de la persona, con una dirección `https` propia para las pruebas: `README.md` del módulo, «Instalar una versión en el servidor». El servidor necesita permiso para leer la imagen en el registro de GitHub.
+2. Pide a la persona que ponga esa dirección en `https://dvi.taskai.work/verticales/<clave>#direccion-de-pruebas`. Tú no puedes.
+3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical: el módulo sale en el menú.
+
+A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…) y otra instalación.
+
+## Lo que es de la persona
+
+Dale el enlace a la pantalla exacta y dile qué pulsar. Nunca le pases órdenes de terminal. Si un error trae `detalle.person_url`, o un elemento de `blockers[]` o de `module_cycle.missing[]` trae `person_url`, usa ese.
+
+| Qué | Pantalla del taller |
+| --- | --- |
+| Crear la vertical | `/verticales/nueva` |
+| Crear una clave (solo si no hay) | `/acceso?action=issue` |
+| Conectarte a una vertical, o renovar los 30 días | `/verticales/<clave>/conectar-agente` |
+| Dar acceso a un repositorio | `/cuenta/github/acceso?repository=<propietario>%2F<repositorio>` |
+| Ver la vertical en Pimia y su entorno de desarrollo | `/verticales/<clave>#seccion-en-pimia` |
+| Poner la dirección de pruebas | `/verticales/<clave>#direccion-de-pruebas` |
+| Aprobar lo que propones | `/verticales/<clave>/historial` |
+| Autorizar una entrega | `/verticales/<clave>/aplicaciones` |
+
+Algunos textos del taller nombran `dvi`, un programa de terminal. No lo necesitas: las herramientas del MCP y estos enlaces cubren todo lo de esta guía.
+
+## Si algo falla
+
+| Lo que ves | Qué pasa | Qué haces |
+| --- | --- | --- |
+| `403 fuera_de_concesion` | No estás conectado a esa vertical, o los 30 días han pasado | El enlace de `detalle.person_url` |
+| `409 no_work_environment` | La vertical no tiene repositorio vinculado | Vincúlalo tú (paso 4) |
+| `409 cuenta_no_enlazada` | El taller no puede leer el repositorio | El enlace del paso 3 |
+| `erp_module_owner_mismatch` | El `owner` de `module.json` no es el nombre de integrador en Pimia | Corrígelo y saca otra versión |
+| `module_used_by_other_vertical` | Esa clave de módulo ya la usa otra vertical tuya | Otra `key` en `module.json` y otra versión |
+| La construcción de GitHub falla al momento | Falta `DVI_BASE_REF` o apunta a un commit que no existe | Revisa la variable |
