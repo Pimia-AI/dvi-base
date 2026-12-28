@@ -11,7 +11,7 @@ Base mínima de un **módulo de Pimia ERP**. Da a cualquier vertical de negocio 
 
 Así, quien construye la vertical (el integrador y su agente) escribe solo el dominio.
 
-Las reglas para quien trabaja aquí están en [`AGENTS.md`](AGENTS.md). El contrato entre el módulo, Pimia ERP y el panel que lo embebe está en [`docs/contrato-embebido.md`](docs/contrato-embebido.md), y el de la entrada de clientes, en [`docs/entrada-de-clientes.md`](docs/entrada-de-clientes.md).
+**Si eres el agente de un integrador y te han pedido un módulo, empieza por [`docs/guia-del-agente.md`](docs/guia-del-agente.md).** Las reglas para quien trabaja en la base están en [`AGENTS.md`](AGENTS.md). El contrato entre el módulo, Pimia ERP y el panel que lo embebe está en [`docs/contrato-embebido.md`](docs/contrato-embebido.md), y el de la entrada de clientes, en [`docs/entrada-de-clientes.md`](docs/entrada-de-clientes.md).
 
 ## Arranque rápido
 
@@ -96,7 +96,7 @@ Un módulo creado antes copia `template/deploy/install.sh` a su `deploy/` y apun
 | `packages/dev-host` | El anfitrión de desarrollo: hace en local el papel del panel de Pimia |
 | `template/` | La plantilla de un módulo nuevo, con su CI y su compose de servidor |
 | `examples/notes` | El módulo de ejemplo (dominio neutro) |
-| `docs/` | El contrato embebido, el de la entrada de clientes, las gramáticas compartidas con Pimia ERP (`docs/contrato/`) y las evidencias técnicas |
+| `docs/` | La guía del agente, el contrato embebido, el de la entrada de clientes, las gramáticas compartidas con Pimia ERP (`docs/contrato/`) y las evidencias técnicas |
 
 ## Licencia
 

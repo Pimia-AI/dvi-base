@@ -187,12 +187,16 @@ git ni en ningún otro sitio.
 ## 5. El DVI
 
 `.mcp.json` conecta con el MCP del DVI (`https://dvi-api.taskai.work/v1/mcp`) con `Authorization: Bearer ${DVI_TOKEN}`.
-Ahí se acuerdan requisitos y se registran entregas y evidencias.
+Ahí se acuerdan requisitos y se registran entregas y evidencias. Cómo conectarte, vincular el repositorio y sacar la primera
+versión, paso a paso: [`docs/guia-del-agente.md` de dvi-base](https://github.com/Pimia-AI/dvi-base/blob/main/docs/guia-del-agente.md).
+
+**Probarlo en Pimia de verdad.** Pimia ERP emite el token de módulo, así que el módulo se abre en la empresa de desarrollo de la
+vertical, dentro del panel. Hacen falta tres cosas: una versión registrada (se registra sola al empujar la etiqueta `v*`), esa
+versión instalada en el servidor y su dirección puesta en el taller, en «Dirección de pruebas de tu módulo». En local, el doble de
+Pimia emite un token igual.
 
 ## 6. Lo que la base todavía no da
 
-- El emisor real del token de módulo en Pimia ERP. Hasta entonces no se embebe en producción ni se prueba contra una
-  empresa de pruebas real; en local, el doble de Pimia lo emite igual.
 - Leer datos de Pimia desde el backend del módulo (`needs_from_pimia`).
 - El teléfono verificado por Muse. Hoy su conector solo envía la conexión (`app_connection`), así que por Muse las
   consultas `customer` contestan `{"identified": false}` y las operaciones no se ofrecen. Las `anyone` y las `connection`
