@@ -24,12 +24,12 @@ cat ~/.ssh/pimia-servidor.pub     # la parte pública: esta sí se puede enseña
 
 1. **Un servidor**, en el proveedor que quiera:
    - Ubuntu 24.04 LTS;
-   - procesador **Intel o AMD** (`x86`), **no ARM**: la imagen del módulo solo se construye para `amd64`;
+   - procesador Intel, AMD o ARM: la imagen del módulo sale para los tres;
    - 2 procesadores, 4 GB de memoria y 40 GB de disco dan de sobra para empezar;
    - con IPv4 pública;
    - en «clave SSH», al crearlo, la clave pública de arriba.
 
-   Que te diga la IP.
+   Que te diga la IP. ¿Quiere empezar gratis? Oracle tiene una capa gratuita que sirve para desarrollar: [Oracle Cloud, gratis](#oracle-cloud-gratis), con lo que cambia.
 2. **Una dirección para el módulo.** En el proveedor de su dominio, un registro `A` con el nombre elegido y la IP del servidor. Si va a tener más módulos, mejor uno con asterisco (`*.modulos`), que vale para todos. Con Cloudflare, en «Solo DNS» (nube gris).
 3. **Permiso para descargar la imagen**, que es privada. Es un token de GitHub de solo lectura:
    - que abra `https://github.com/settings/tokens/new?scopes=read:packages&description=servidor-pimia`, con la cuenta que ve el repositorio;
@@ -44,15 +44,21 @@ cat ~/.ssh/pimia-servidor.pub     # la parte pública: esta sí se puede enseña
 ssh -i ~/.ssh/pimia-servidor -o StrictHostKeyChecking=accept-new root@<ip>
 ```
 
-Si el proveedor da otro usuario (`ubuntu`), entra con él y pasa a `root` con `sudo -i`. Todo lo demás se ejecuta como `root`, **en el servidor**, salvo donde dice «en tu máquina».
+Si el proveedor da otro usuario (`ubuntu`, en Oracle y otros), entra con él y deja que `root` entre con la misma clave; después, entra ya como `root`:
 
 ```sh
-. /etc/os-release; echo "$PRETTY_NAME"; dpkg --print-architecture   # Ubuntu 24.04 y amd64
+sudo install -D -m 0600 -o root -g root ~/.ssh/authorized_keys /root/.ssh/authorized_keys
+```
+
+Todo lo demás se ejecuta como `root`, **en el servidor**, salvo donde dice «en tu máquina».
+
+```sh
+. /etc/os-release; echo "$PRETTY_NAME"; dpkg --print-architecture   # Ubuntu 24.04; amd64 o arm64
 ss -ltnH | awk '{print $4}'                                         # solo el 22 y los internos (127.0.0.x)
 command -v docker caddy nginx apache2                               # nada
 ```
 
-Si sale `arm64`, para: ese servidor no sirve. Si hay algo en el 80 o el 443, o ya hay Docker, no está vacío.
+Si hay algo en el 80 o el 443, o ya hay Docker, no está vacío.
 
 ## 3. Prepáralo
 
@@ -61,7 +67,13 @@ Si sale `arm64`, para: ese servidor no sirve. Si hay algo en el 80 o el 443, o y
 ```sh
 export DEBIAN_FRONTEND=noninteractive
 apt-get update && apt-get -y upgrade
-apt-get -y install ca-certificates curl gnupg ufw openssl unattended-upgrades
+apt-get -y install ca-certificates curl gnupg openssl unattended-upgrades
+```
+
+El cortafuegos, **antes de instalar Docker**. En Oracle Cloud **no** uses `ufw`: puede dejar el servidor sin arrancar. Usa [lo suyo](#oracle-cloud-gratis). En los demás:
+
+```sh
+apt-get -y install ufw
 ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp   # el 22 primero: sin él te quedas fuera
 ufw --force enable
 ```
@@ -206,6 +218,34 @@ Sigue con el paso 6 de [la guía del agente](guia-del-agente.md): la persona pon
 - **Las copias.** `install.sh` guarda una en `/opt/<proyecto>/backups` cada vez que instala, en el mismo servidor. Antes de tener clientes, acuerda con la persona una copia diaria fuera de él: el proveedor suele ofrecerla.
 - **El ejecutor.** El taller nombra un «ejecutor del servidor», que instala las versiones solo. No hace falta para nada de esta guía y todavía no se distribuye: sin él, el taller deja pendientes los pasos de entrega y validación, y el módulo funciona igual.
 
+## Oracle Cloud, gratis
+
+La [capa «Always Free»](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) da servidores ARM que no caducan, hasta 2 procesadores y 12 GB de memoria en total. Mira el límite en esa página antes de crear nada: cambia. Díselo claro a la persona:
+
+- **Es para desarrollar y probar.** Oracle puede retirar un servidor gratuito que considere parado: durante 7 días, menos del 20 % de procesador, de red y de memoria, las tres a la vez. Para clientes que pagan, mejor uno de pago.
+- **El alta suele pedir un móvil y una tarjeta**, que no se cobra mientras no pase a una cuenta de pago.
+- **La región se elige al darse de alta** y los servidores gratuitos solo se crean en ella. Si dice «Out of host capacity», no queda sitio: que pruebe otra «Availability Domain» o más tarde.
+
+**Lo que hace la persona**, en lugar del punto 1 del paso 1. Los nombres de la consola pueden variar:
+
+1. «Compute» → «Instances» → «Create instance».
+2. Imagen: «Canonical Ubuntu 24.04», no la «Minimal».
+3. «Shape»: Ampere, `VM.Standard.A1.Flex`, con **1 OCPU y 2 GB**. Basta para un módulo y, al ser pequeño, es más difícil que parezca parado. Se puede ampliar después.
+4. Red: «Create new virtual cloud network», «Create new public subnet» y la IPv4 pública asignada.
+5. «Add SSH keys» → «Paste public keys»: la clave pública del agente.
+6. Abrir la web: en la red creada, la subred → «Default Security List» → «Add Ingress Rules». Una regla para el puerto `80` y otra para el `443`: origen `0.0.0.0/0`, protocolo TCP, puerto de destino el que toque y «Stateless» sin marcar.
+
+**Lo que cambia para ti:** se entra con el usuario `ubuntu` (paso 2), y el cortafuegos es el que ya trae la imagen. Tiene reglas que el servidor necesita para llegar a su propio disco, así que no las borres: añade las dos de la web delante de la que rechaza lo demás, y guárdalas antes de instalar Docker.
+
+```sh
+line=$(iptables -L INPUT -n --line-numbers | awk '$2 == "REJECT" { print $1; exit }')
+for port in 443 80; do iptables -I INPUT ${line:-1} -p tcp -m state --state NEW --dport $port -j ACCEPT; done
+netfilter-persistent save
+iptables -L INPUT -n --line-numbers     # 22, 80 y 443 aceptados, por encima de REJECT
+```
+
+El resto de la guía es igual.
+
 ## Si algo falla
 
 | Lo que ves | Qué pasa | Qué haces |
@@ -213,8 +253,8 @@ Sigue con el paso 6 de [la guía del agente](guia-del-agente.md): la persona pon
 | `Permission denied (publickey)` al entrar | La clave no se puso al crear el servidor | Que la persona la añada en el panel del proveedor, o que cree el servidor otra vez con ella |
 | `denied` o `unauthorized` en `docker pull` | El token no tiene `read:packages`, ha caducado o es de una cuenta que no ve el repositorio. También sale si el nombre de la imagen está mal | Revisa el nombre; si está bien, otro token (paso 1) y otra vez el paso 4 |
 | `manifest unknown` en `docker pull` | Esa etiqueta no se ha publicado | Mira en «Actions» que `dvi-image` acabó bien |
-| `exec format error`, o `no matching manifest for linux/arm64` | El servidor es ARM | Hace falta uno Intel o AMD |
+| `exec format error`, o `no matching manifest for linux/arm64` | El servidor es ARM y esa versión se sacó solo para Intel y AMD, con una plantilla anterior | Copia de la plantilla de dvi-base el `Dockerfile` y `.github/workflows/dvi-image.yml`, pon en `DVI_BASE_REF` un commit de dvi-base que ya los lleve y saca otra versión |
 | `port is already allocated`, y `La versión no arranca` | Otro módulo usa ese `MODULE_PORT` | Cambia el puerto en el `.env` y en su fichero de Caddy, y repite `install.sh` |
 | `No se pudo leer el historial de migraciones` | El `.env` se rehízo con la base ya creada: las contraseñas no son las suyas | Recupera el `.env` anterior. **Solo si no hay ningún dato que guardar**, empieza de cero, que borra la base: `cd /opt/<proyecto> && DVI_IMAGE=<imagen> docker compose -p <proyecto> down -v`, y repite `install.sh` |
 | `502` en la dirección | El módulo no está en marcha, o el puerto de Caddy no es el del `.env` | `docker logs <proyecto>-module-1` |
-| La dirección no responde, o el certificado no es válido | El nombre no apunta al servidor, o el 80 y el 443 están cerrados en el proveedor | `journalctl -u caddy -n 50` lo dice |
+| La dirección no responde, o el certificado no es válido | El nombre no apunta al servidor, o el 80 y el 443 están cerrados: en el servidor o en el proveedor (en Oracle, en los dos sitios) | `journalctl -u caddy -n 50` lo dice |
