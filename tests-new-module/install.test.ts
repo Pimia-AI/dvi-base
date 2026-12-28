@@ -58,6 +58,19 @@ test('install.sh: descarga PostgreSQL si falta, y nunca el módulo', () => {
   assert.match(ups[1], /--pull never$/)
 })
 
+// Con un `flock` de mentira que lo encuentra cogido (en macOS no viene): la segunda instalación no llega a llamar a Docker.
+test('install.sh: con otra instalación en marcha en la carpeta, para sin tocar nada', () => {
+  const folder = join(work, 'busy-server'), bin = join(work, 'busy-bin'), calls = join(work, 'busy-calls')
+  mkdirSync(folder); mkdirSync(bin)
+  cpSync(join(REPO, 'template/deploy/install.sh'), join(folder, 'install.sh'))
+  writeFileSync(join(folder, 'compose.yaml'), ''); writeFileSync(join(folder, '.env'), 'MODULE_PORT=1\n')
+  writeFileSync(join(bin, 'flock'), '#!/bin/sh\n[ "$*" = "-n 9" ] && [ -e /dev/fd/9 ] && exit 1\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'docker'), `#!/bin/sh\necho "$*" >>'${calls}'\n`, { mode: 0o755 })
+  const result = spawnSync('bash', [join(folder, 'install.sh'), 'modulo:v1'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+  assert.equal(result.status, 1); assert.match(result.stderr, /Ya hay otra instalación en marcha/)
+  assert.throws(() => readFileSync(calls), /ENOENT/)
+})
+
 test('install.sh: instala, vuelve atrás sin perder datos, avisa antes si no se puede y se recupera de lo que no arranca', { skip: !enabled, timeout: 600_000 }, async () => {
   const context = join(work, 'image'), port = await freePort()
   mkdirSync(context); mkdirSync(dir)
