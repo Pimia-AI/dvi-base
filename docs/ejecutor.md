@@ -12,6 +12,7 @@ Eres el agente del integrador. Las órdenes las ejecutas tú; la persona solo ha
 
 - El módulo ya está instalado a mano una vez y responde: [Tu servidor desde cero](servidor-propio.md), completa. Sus datos (`<proyecto>`, `ssh -F ~/.ssh/pimia-servidor.conf servidor`) son los de aquí.
 - La persona ha puesto la dirección de pruebas en el taller (paso 6 de [la guía del agente](guia-del-agente.md)).
+- La imagen que está en marcha viene del registro de GitHub, no construida en el propio servidor. Mírala con `docker inspect --format '{{.Config.Image}}' <proyecto>-module-1`: tiene que empezar por `ghcr.io/`. Si no, entra en el registro con el permiso de la persona ([Tu servidor desde cero](servidor-propio.md), paso 4), descarga la misma versión e instálala con `install.sh`: sin eso, el ejecutor no podría descargar las siguientes.
 - El `install.sh` del módulo es el de la plantilla actual. Si es anterior, el instalador lo dice: copia el de `template/deploy/install.sh` a `deploy/` del módulo y a `/opt/<proyecto>/`.
 
 ## 1. Lo que le pides a la persona
