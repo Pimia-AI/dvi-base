@@ -88,7 +88,7 @@ GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un
    - **Si no tiene servidor, o está vacío:** [Tu servidor desde cero](servidor-propio.md), de principio a fin. Empieza por lo que le tienes que pedir, para pedírselo todo de una vez.
    - **Si ya tiene uno preparado:** `README.md` del módulo, «Instalar una versión en el servidor». Necesita permiso para leer la imagen en el registro de GitHub.
 2. Pide a la persona que ponga esa dirección en `https://dvi.taskai.work/verticales/<clave>#direccion-de-pruebas`. Tú no puedes.
-3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical: el módulo sale en el menú.
+3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical: se abre su panel (`https://panel.taskai.work`) y el módulo sale en el menú.
 
 A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…) y otra instalación.
 
