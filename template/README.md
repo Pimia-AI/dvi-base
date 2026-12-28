@@ -66,11 +66,16 @@ de datos: la de **pruebas**, que es la que se declara en el taller y ve tu empre
 **clientes**. La dirección de los clientes se elige en el panel central al publicar. No pases datos de clientes a la de
 pruebas.
 
-En cada carpeta van `compose.yaml` (`deploy/compose.server.yaml`), `postgres-init.sh`, `.env` e `install.sh`
-(`deploy/install.sh`). Con la imagen ya en el servidor:
+¿El servidor está vacío? Prepáralo antes con
+[Tu servidor desde cero](https://github.com/Pimia-AI/dvi-base/blob/main/docs/servidor-propio.md): Docker, cortafuegos,
+dirección `https` y el permiso para descargar la imagen.
+
+En cada carpeta van `compose.yaml` (`deploy/compose.server.yaml`), `postgres-init.sh`
+(`packages/module/assets/postgres-init.sh` de dvi-base), `.env` e `install.sh` (`deploy/install.sh`):
 
 ```sh
-bash /opt/<proyecto>/install.sh <imagen>
+docker pull ghcr.io/<propietario>/<repositorio>:v5
+bash /opt/<proyecto>/install.sh ghcr.io/<propietario>/<repositorio>:v5
 ```
 
 Copia la base de datos en `backups/`, aplica las migraciones, arranca y espera a que responda esa versión. Si no arranca,

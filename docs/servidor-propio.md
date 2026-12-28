@@ -1,0 +1,220 @@
+# Tu servidor desde cero
+
+Eres el agente de un integrador. Tienes la versión 1 del módulo registrada (pasos 1 a 5 de [la guía del agente](guia-del-agente.md)) y la persona tiene un servidor **vacío**, o todavía ninguno. Al terminar, el módulo responde en una dirección `https` suya. Las órdenes las ejecutas tú; la persona solo hace lo del paso 1.
+
+**¿El servidor ya tiene algo en marcha?** No sigas esta guía: cambia el cortafuegos, la configuración de Docker y la del proxy. Mira antes qué hay y acuérdalo con la persona.
+
+En las órdenes, sustituye:
+
+| Dato | Ejemplo |
+| --- | --- |
+| `<ip>` | La IPv4 del servidor |
+| `<proyecto>` | `tasks-pruebas`: la clave del módulo y `-pruebas`. Minúsculas, números y guiones |
+| `<dirección>` | `tareas-pruebas.tudominio.es`, sin `https://` |
+| `<imagen>` | `ghcr.io/<propietario>/<repositorio>:v1`, todo en minúsculas |
+
+## 1. Lo que le pides a la persona
+
+Pídeselo todo de una vez. Primero crea tú la clave de acceso, si no tienes ya una para este servidor:
+
+```sh
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/pimia-servidor -C agente
+cat ~/.ssh/pimia-servidor.pub     # la parte pública: esta sí se puede enseñar
+```
+
+1. **Un servidor**, en el proveedor que quiera:
+   - Ubuntu 24.04 LTS;
+   - procesador **Intel o AMD** (`x86`), **no ARM**: la imagen del módulo solo se construye para `amd64`;
+   - 2 procesadores, 4 GB de memoria y 40 GB de disco dan de sobra para empezar;
+   - con IPv4 pública;
+   - en «clave SSH», al crearlo, la clave pública de arriba.
+
+   Que te diga la IP.
+2. **Una dirección para el módulo.** En el proveedor de su dominio, un registro `A` con el nombre elegido y la IP del servidor. Si va a tener más módulos, mejor uno con asterisco (`*.modulos`), que vale para todos. Con Cloudflare, en «Solo DNS» (nube gris).
+3. **Permiso para descargar la imagen**, que es privada. Es un token de GitHub de solo lectura:
+   - que abra `https://github.com/settings/tokens/new?scopes=read:packages&description=servidor-pimia`, con la cuenta que ve el repositorio;
+   - que compruebe que solo está marcado `read:packages`, ponga una caducidad de 90 días y pulse «Generate token»;
+   - que **no lo pegue en el chat**. Que lo deje copiado y te avise: lo recoges tú del portapapeles en el paso 4. Si tu sesión no corre en su ordenador, dile que lo guarde con su gestor de contraseñas y acordad cómo te llega sin pasar por el chat.
+
+   Tiene que ser un token clásico: el registro de GitHub no admite los otros. Si la organización usa SSO, hay que autorizarlo también allí.
+
+## 2. Entra y comprueba que está vacío
+
+```sh
+ssh -i ~/.ssh/pimia-servidor -o StrictHostKeyChecking=accept-new root@<ip>
+```
+
+Si el proveedor da otro usuario (`ubuntu`), entra con él y pasa a `root` con `sudo -i`. Todo lo demás se ejecuta como `root`, **en el servidor**, salvo donde dice «en tu máquina».
+
+```sh
+. /etc/os-release; echo "$PRETTY_NAME"; dpkg --print-architecture   # Ubuntu 24.04 y amd64
+ss -ltnH | awk '{print $4}'                                         # solo el 22 y los internos (127.0.0.x)
+command -v docker caddy nginx apache2                               # nada
+```
+
+Si sale `arm64`, para: ese servidor no sirve. Si hay algo en el 80 o el 443, o ya hay Docker, no está vacío.
+
+## 3. Prepáralo
+
+### Sistema y cortafuegos
+
+```sh
+export DEBIAN_FRONTEND=noninteractive
+apt-get update && apt-get -y upgrade
+apt-get -y install ca-certificates curl gnupg ufw openssl unattended-upgrades
+ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp   # el 22 primero: sin él te quedas fuera
+ufw --force enable
+```
+
+Si el proveedor tiene además su propio cortafuegos, la persona abre ahí los puertos 22, 80 y 443.
+
+Cierra la entrada con contraseña, ahora que entras con clave:
+
+```sh
+echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/00-solo-clave.conf
+sshd -t && systemctl reload ssh
+```
+
+Antes de cerrar esta sesión, comprueba desde otra que sigues entrando.
+
+### Docker
+
+```sh
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+cat > /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+install -m 0755 -d /etc/docker
+cat > /etc/docker/daemon.json <<'EOF'
+{
+  "default-address-pools": [{ "base": "10.200.0.0/16", "size": 24 }],
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "20m", "max-file": "3" }
+}
+EOF
+apt-get update && apt-get -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+docker compose version
+```
+
+`default-address-pools` va desde el principio por una razón: cada módulo usa dos redes y, con los rangos de fábrica, Docker se queda sin ellos a los quince módulos. Si la red privada del proveedor ya usa `10.200.x.x`, pon otro rango.
+
+### El proxy con HTTPS
+
+```sh
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+apt-get update && apt-get -y install caddy
+install -m 0755 -d /etc/caddy/sites
+echo 'import sites/*.caddy' > /etc/caddy/Caddyfile
+```
+
+Caddy pide y renueva solo los certificados. Cada módulo tendrá su fichero en `/etc/caddy/sites/`.
+
+Si existe `/var/run/reboot-required`, reinicia ahora (`reboot`) y vuelve a entrar.
+
+## 4. Descarga la imagen
+
+Cuando la persona te diga que tiene el token copiado, pásalo del portapapeles al servidor **sin imprimirlo**. En tu máquina, que es la suya, según el sistema:
+
+```sh
+pbpaste | tr -d '\r\n' | ssh -i ~/.ssh/pimia-servidor root@<ip> 'docker login ghcr.io -u <usuario de GitHub> --password-stdin'
+# Linux: wl-paste, o xclip -selection clipboard -o · Windows: powershell -c Get-Clipboard
+```
+
+Tiene que decir `Login Succeeded`. Queda guardado en `/root/.docker/config.json`, que solo lee `root`. Dile a la persona que ya puede copiar otra cosa.
+
+```sh
+docker pull <imagen>
+```
+
+## 5. Instala el módulo
+
+Hacen falta tres ficheros. En tu máquina, desde la carpeta del módulo, con `<dvi-base>` la ruta de tu clon:
+
+```sh
+ssh -i ~/.ssh/pimia-servidor root@<ip> 'install -d -m 0755 /opt/<proyecto>'
+scp -i ~/.ssh/pimia-servidor deploy/compose.server.yaml root@<ip>:/opt/<proyecto>/compose.yaml
+scp -i ~/.ssh/pimia-servidor deploy/install.sh <dvi-base>/packages/module/assets/postgres-init.sh root@<ip>:/opt/<proyecto>/
+```
+
+En el servidor, el `.env`. Las contraseñas nacen ahí y no salen. `MODULE_PORT` es un puerto interno libre: `7101` para el primero, `7102` para el siguiente.
+
+```sh
+cd /opt/<proyecto>
+chmod 0644 compose.yaml && chmod 0755 install.sh postgres-init.sh   # PostgreSQL tiene que poder leer postgres-init.sh
+( umask 077
+  { for name in DVI_POSTGRES_PASSWORD DVI_OWNER_PASSWORD DVI_RUNTIME_PASSWORD; do echo "$name=$(openssl rand -hex 32)"; done
+    echo 'PIMIA_BASE_URL=https://{tenant}.taskai.work'
+    echo 'PIMIA_TENANT_ID='
+    echo 'PIMIA_HOST_ORIGINS=https://panel.taskai.work'
+    echo 'MODULE_PORT=7101'; } > .env )
+bash install.sh <imagen>
+```
+
+`{tenant}` va así, literal. No vuelvas a crear el `.env` después: la base de datos ya nació con esas contraseñas. Al final dice `Instalada <commit>`.
+
+## 6. Ponle su dirección
+
+Antes, comprueba que el nombre ya apunta al servidor. En tu máquina:
+
+```sh
+dig +short A <dirección>       # tiene que salir <ip>, y nada más
+dig +short AAAA <dirección>    # vacío, salvo que sea la IPv6 de este servidor
+```
+
+Si todavía no sale, espera: pedir el certificado antes de tiempo falla, y tras varios fallos hay que esperar una hora. En el servidor:
+
+```sh
+cat > /etc/caddy/sites/<proyecto>.caddy <<'EOF'
+<dirección> {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:7101
+}
+EOF
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+```
+
+## 7. Compruébalo desde fuera
+
+En tu máquina:
+
+```sh
+curl -fsS https://<dirección>/.well-known/pimia-module    # el dueño, la clave y el commit de tu versión
+curl -fsS https://<dirección>/readyz
+```
+
+El `commit` tiene que ser el de la etiqueta `v1`. Reinicia una vez el servidor (`reboot`) y repite las dos órdenes al cabo de un minuto: todo tiene que volver solo.
+
+Sigue con el paso 6 de [la guía del agente](guia-del-agente.md): la persona pone `https://<dirección>` en el taller como dirección de pruebas y abre el módulo en su empresa de desarrollo.
+
+## Después
+
+- **Otra versión:** `docker pull ghcr.io/<propietario>/<repositorio>:v2` y `bash /opt/<proyecto>/install.sh` con esa imagen. Copia la base antes y vuelve sola a la anterior si la nueva no arranca.
+- **Otro módulo, o la instalación de los clientes:** los pasos 5 a 7, con otra carpeta, otro puerto y otra dirección.
+- **El token caduca.** El módulo sigue funcionando, pero no podrás descargar versiones nuevas: la persona crea otro (paso 1), repites el paso 4 y borra el viejo en GitHub.
+- **Las copias.** `install.sh` guarda una en `/opt/<proyecto>/backups` cada vez que instala, en el mismo servidor. Antes de tener clientes, acuerda con la persona una copia diaria fuera de él: el proveedor suele ofrecerla.
+- **El ejecutor.** El taller nombra un «ejecutor del servidor», que instala las versiones solo. No hace falta para nada de esta guía y todavía no se distribuye: sin él, el taller deja pendientes los pasos de entrega y validación, y el módulo funciona igual.
+
+## Si algo falla
+
+| Lo que ves | Qué pasa | Qué haces |
+| --- | --- | --- |
+| `Permission denied (publickey)` al entrar | La clave no se puso al crear el servidor | Que la persona la añada en el panel del proveedor, o que cree el servidor otra vez con ella |
+| `denied` o `unauthorized` en `docker pull` | El token no tiene `read:packages`, ha caducado o es de una cuenta que no ve el repositorio. También sale si el nombre de la imagen está mal | Revisa el nombre; si está bien, otro token (paso 1) y otra vez el paso 4 |
+| `manifest unknown` en `docker pull` | Esa etiqueta no se ha publicado | Mira en «Actions» que `dvi-image` acabó bien |
+| `exec format error`, o `no matching manifest for linux/arm64` | El servidor es ARM | Hace falta uno Intel o AMD |
+| `port is already allocated`, y `La versión no arranca` | Otro módulo usa ese `MODULE_PORT` | Cambia el puerto en el `.env` y en su fichero de Caddy, y repite `install.sh` |
+| `No se pudo leer el historial de migraciones` | El `.env` se rehízo con la base ya creada: las contraseñas no son las suyas | Recupera el `.env` anterior. **Solo si no hay ningún dato que guardar**, empieza de cero, que borra la base: `cd /opt/<proyecto> && DVI_IMAGE=<imagen> docker compose -p <proyecto> down -v`, y repite `install.sh` |
+| `502` en la dirección | El módulo no está en marcha, o el puerto de Caddy no es el del `.env` | `docker logs <proyecto>-module-1` |
+| La dirección no responde, o el certificado no es válido | El nombre no apunta al servidor, o el 80 y el 443 están cerrados en el proveedor | `journalctl -u caddy -n 50` lo dice |

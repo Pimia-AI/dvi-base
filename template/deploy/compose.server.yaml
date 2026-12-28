@@ -4,8 +4,9 @@
 # ni descargar: `docker compose -p <proyecto> --project-directory /opt/<proyecto> up -d --no-build --pull never`. El contenedor
 # del módulo es `<proyecto>-module-1` (el `container` del módulo en la configuración del ejecutor; por eso el servicio no
 # lleva container_name). Junto a este fichero va
-# postgres-init.sh, copia de packages/module/assets/postgres-init.sh de dvi-base: el servidor no necesita el código.
-# En .env (0640 root:dvi-executor, generado en el servidor): DVI_POSTGRES_PASSWORD, DVI_OWNER_PASSWORD, DVI_RUNTIME_PASSWORD,
+# postgres-init.sh, copia de packages/module/assets/postgres-init.sh de dvi-base: el servidor no necesita el código. En un
+# servidor vacío, paso a paso y sin ejecutor: docs/servidor-propio.md de dvi-base.
+# En .env (0600 de root, o 0640 root:dvi-executor si hay ejecutor; generado en el servidor): DVI_POSTGRES_PASSWORD, DVI_OWNER_PASSWORD, DVI_RUNTIME_PASSWORD,
 # PIMIA_BASE_URL, PIMIA_HOST_ORIGINS y MODULE_PORT (el puerto de 127.0.0.1 que sirve el proxy). PIMIA_TENANT_ID solo con
 # una dirección fija de una sola instancia: con el patrón https://{tenant}.<dominio> va vacía (ver .env.example).
 x-module-image: &module_image ${DVI_IMAGE:?la pone el ejecutor (<repositorio>@sha256:…)}
