@@ -19,14 +19,24 @@ La persona ya ha creado la vertical en el taller. Necesitas una clave suya, que 
    { "mcpServers": { "dvi": { "type": "http", "url": "https://dvi-api.taskai.work/v1/mcp", "headers": { "Authorization": "Bearer ${DVI_TOKEN}" } } } }
    ```
 
+   **¿Tu sesión ya estaba abierta?** El `.mcp.json` solo se carga al arrancar, y no verás las herramientas. No hace falta reiniciar: llámalas por HTTP, con la clave leída del fichero y sin imprimirla. Sirve para todas las de esta guía, cambiando `name` y `arguments`:
+
+   ```sh
+   printf 'Authorization: Bearer %s' "$(cat ~/.config/dvi/<nombre>)" | curl -s https://dvi-api.taskai.work/v1/mcp -H @- \
+     -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'
+   ```
+
+   La respuesta va en `result.content[0].text`.
+
 4. Llama a `whoami`. Mira tres cosas:
    - que la vertical salga en `verticals[]`. Si no sale, dale a la persona `https://dvi.taskai.work/verticales/<clave>/conectar-agente`: elige qué clave es el agente y cuál el verificador, y pulsa «Dar acceso durante 30 días»;
    - `principal.integrator.pimia_integrator_name`: es el **nombre de integrador en Pimia**, que necesitas en el paso 2. Si es `null`, pídeselo a la persona: lo ve en el taller, en Cuenta → «Tu cuenta de Pimia»;
-   - el aviso `no_work_environment`: es normal al empezar. Aún no hay repositorio, y **lo vinculas tú** en el paso 4. No esperes a nadie.
+   - el aviso `no_work_environment`: es normal al empezar. Aún no hay repositorio, y **lo vinculas tú** en el paso 4, cuando la persona haya dado acceso al repositorio en el paso 3.
 
 ## 2. Crea el módulo
 
-Hacen falta Node 24 y Docker.
+Hacen falta Node 24.22 o posterior y Docker.
 
 ```sh
 git clone https://github.com/Pimia-AI/dvi-base && cd dvi-base
@@ -48,7 +58,7 @@ La carpeta del módulo es la raíz de un repositorio nuevo, en la cuenta u organ
 
 1. Crea en el repositorio la variable de GitHub Actions `DVI_BASE_REF` con el commit del paso 2. Es la única que hace falta: ningún secreto.
 2. Sube el módulo a `main`. Ese primer empuje ya comprueba que la imagen construye.
-3. El taller tiene que poder leerlo, y eso lo da la persona. Dale este enlace y explícaselo en una frase: `https://dvi.taskai.work/cuenta/github/acceso?repository=<propietario>%2F<repositorio>`. En GitHub marca el repositorio y pulsa «Save»; al volver al taller, confirma que es suyo.
+3. El taller tiene que poder leerlo, y eso lo da la persona. Dale este enlace y explícaselo en una frase: `https://dvi.taskai.work/cuenta/github/acceso?repository=<propietario>%2F<repositorio>`. En GitHub marca el repositorio y pulsa «Save»; al volver al taller, confirma que es suyo. **Espera a que te diga que está hecho**: es lo único de los pasos 2 a 5 que no puedes hacer tú, y sin eso el paso 4 no entra.
 
 ## 4. Vincúlalo y da de alta el módulo
 
@@ -60,7 +70,9 @@ registrar_entregable {"vertical": "<clave de la vertical>", "accion": "alta", "t
 retomar              {"vertical": "<clave de la vertical>"}
 ```
 
-`retomar` te dice en `module_cycle` qué falta y a quién le toca. Vuelve a él siempre que dudes.
+Si `vincular` responde `409 cuenta_no_enlazada`, el taller todavía no puede leer el repositorio: falta el acceso del paso 3, no otro permiso para ti.
+
+`retomar` te dice en `module_cycle` qué falta y a quién le toca, en orden y **hasta el final del ciclo**. Para sacar y registrar la versión (paso 5) solo cuentan `module`, `version`, `ci_image` y `module_registration`. Lo demás (dirección de pruebas, entrega, ejecutor, evidencia y validación) es del paso 6 en adelante: no esperes por ello.
 
 ## 5. Saca la primera versión
 
@@ -68,7 +80,7 @@ retomar              {"vertical": "<clave de la vertical>"}
 git tag v1 && git push origin v1
 ```
 
-GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un minuto o dos y sin clave. No registres tú la versión. Compruébalo con `get_erp_module`: el módulo tiene que salir `registered`. Si no, `last_attempt.error_code` dice por qué.
+GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un minuto o dos y sin clave. No registres tú la versión. En «Actions» son dos flujos seguidos: `dvi-image`, que sale con la etiqueta (`v1`), y `dvi-register`, que GitHub apunta siempre en `main`; no lo busques por la etiqueta. Compruébalo con `get_erp_module`: el módulo tiene que salir `registered`. Si no, `last_attempt.error_code` dice por qué.
 
 ## 6. Instálala y que la persona la abra
 
@@ -101,7 +113,8 @@ Algunos textos del taller nombran `dvi`, un programa de terminal. No lo necesita
 | --- | --- | --- |
 | `403 fuera_de_concesion` | No estás conectado a esa vertical, o los 30 días han pasado | El enlace de `detalle.person_url` |
 | `409 no_work_environment` | La vertical no tiene repositorio vinculado | Vincúlalo tú (paso 4) |
-| `409 cuenta_no_enlazada` | El taller no puede leer el repositorio | El enlace del paso 3 |
+| `409 cuenta_no_enlazada` | El taller no puede leer el repositorio | El enlace de `detalle.person_url` (el del paso 3) |
+| `403 fuera_de_concesion` al vincular, con la vertical en `whoami` | Ese repositorio ya es de otra vertical, o estás usando la clave del verificador | Usa tu clave y el repositorio de esta vertical; si tiene que ser ese, lo decide la persona |
 | `erp_module_owner_mismatch` | El `owner` de `module.json` no es el nombre de integrador en Pimia | Corrígelo y saca otra versión |
 | `module_used_by_other_vertical` | Esa clave de módulo ya la usa otra vertical tuya | Otra `key` en `module.json` y otra versión |
 | La construcción de GitHub falla al momento | Falta `DVI_BASE_REF` o apunta a un commit que no existe | Revisa la variable |
