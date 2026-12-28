@@ -237,7 +237,7 @@ Sigue con el paso 6 de [la guía del agente](guia-del-agente.md): la persona pon
 - **Otro módulo, o la instalación de los clientes:** los pasos 5 a 7, con otra carpeta, otro puerto y otra dirección.
 - **El token caduca.** El módulo sigue funcionando, pero no podrás descargar versiones nuevas: la persona crea otro (paso 1), repites el paso 4 y borra el viejo en GitHub.
 - **Las copias.** `install.sh` guarda una en `/opt/<proyecto>/backups` cada vez que instala, en el mismo servidor. Antes de tener clientes, acuerda con la persona una copia diaria fuera de él: el proveedor suele ofrecerla.
-- **El ejecutor.** El taller nombra un «ejecutor del servidor», que instala las versiones solo. No hace falta para nada de esta guía y todavía no se distribuye: sin él, el taller deja pendientes los pasos de entrega y validación, y el módulo funciona igual.
+- **Que se instalen solas.** Con [el ejecutor](ejecutor.md), las versiones que autorice la persona llegan a la instalación de pruebas sin que entres en el servidor. El módulo funciona igual sin él, pero el taller no sabe qué versión hay puesta y no puede darla por validada.
 
 ## Oracle Cloud, gratis
 

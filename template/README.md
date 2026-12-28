@@ -28,8 +28,8 @@ Con la etiqueta, `.github/workflows/dvi-image.yml` construye la imagen del commi
 `BUILD_REVISION` = el commit) para servidores Intel/AMD y ARM, la publica en GHCR (privada, con el `GITHUB_TOKEN` del flujo) y deja su digest como nombre de
 artefacto; `.github/workflows/dvi-register.yml` la registra en el DVI como la construcción de la versión de ese commit, con la
 etiqueta en su nota (docs/api.md §22 del DVI). En el servidor, `deploy/compose.server.yaml` arranca exactamente ese digest
-con el `dvi-executor`. El contenedor del módulo se llama `<proyecto>-module-1` (`<proyecto>` es el `-p` del gancho del
-ejecutor) y ese es el `container` del módulo en la configuración del ejecutor; no le pongas `container_name`.
+con el ejecutor, que se monta con un guion (`docs/ejecutor.md` de dvi-base). El contenedor del módulo se llama
+`<proyecto>-module-1`, y por ese nombre lo busca el ejecutor: no le pongas `container_name`.
 
 Hace falta en el repositorio solo la variable `DVI_BASE_REF` (el commit de dvi-base, que es público y se clona sin
 credencial: el de tu clon de dvi-base al crear el módulo, `git rev-parse HEAD`). `dvi-register.yml` registra **sin clave**:
