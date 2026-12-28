@@ -37,6 +37,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 2
 project=$(basename "$PWD")
 port=$(sed -n 's/^MODULE_PORT=//p' .env 2>/dev/null | tail -1)
 [ -f compose.yaml ] && [ -n "$port" ] || stop_with 2 "En $PWD tienen que estar compose.yaml y .env, con MODULE_PORT."
+# Una sola instalación a la vez, la lance una persona o el ejecutor. El cerrojo se suelta solo al terminar.
+if command -v flock >/dev/null; then exec 9<compose.yaml; flock -n 9 || stop_with 1 'Ya hay otra instalación en marcha en esta carpeta. Esta no ha cambiado nada.'; fi
 [ -z "$restore_from" ] || [ -s "$restore_from" ] || stop_with 2 "La copia $restore_from no existe o está vacía."
 
 # Compose con una imagen concreta, sin leer nunca de la entrada del guion.
