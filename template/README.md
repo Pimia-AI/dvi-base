@@ -25,7 +25,7 @@ Una versión nace cuando marcas un commit con una etiqueta `v*` y la empujas (`g
 commits a `main` sin etiqueta solo comprueban que la imagen construye: no publican nada ni crean ninguna versión.
 
 Con la etiqueta, `.github/workflows/dvi-image.yml` construye la imagen del commit etiquetado (target `module`,
-`BUILD_REVISION` = el commit), la publica en GHCR (privada, con el `GITHUB_TOKEN` del flujo) y deja su digest como nombre de
+`BUILD_REVISION` = el commit) para servidores Intel/AMD y ARM, la publica en GHCR (privada, con el `GITHUB_TOKEN` del flujo) y deja su digest como nombre de
 artefacto; `.github/workflows/dvi-register.yml` la registra en el DVI como la construcción de la versión de ese commit, con la
 etiqueta en su nota (docs/api.md §22 del DVI). En el servidor, `deploy/compose.server.yaml` arranca exactamente ese digest
 con el `dvi-executor`. El contenedor del módulo se llama `<proyecto>-module-1` (`<proyecto>` es el `-p` del gancho del

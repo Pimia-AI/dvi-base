@@ -96,6 +96,16 @@ test('con DVI_CHECK_IMAGE=1, la imagen de producción construye sobre la base re
   }
 })
 
+test('la imagen sale para Intel/AMD y ARM sin emular nada: se construye en la máquina de la CI y al final solo se copia', () => {
+  assert.match(readFileSync(join(base, moduleDir, '.github/workflows/dvi-image.yml'), 'utf8'), /^\s+platforms: linux\/amd64,linux\/arm64$/m)
+  const stages = readFileSync(join(base, moduleDir, 'Dockerfile'), 'utf8').split(/^(?=FROM )/m)
+  const [node24] = stages.filter(stage => / AS node24$/m.test(stage)), [build] = stages.filter(stage => / AS build$/m.test(stage))
+  const [final] = stages.filter(stage => / AS module$/m.test(stage))
+  assert.equal(/node:\S+/.exec(build)![0], /node:\S+/.exec(node24)![0], 'la misma imagen de Node en las dos etapas')
+  assert.match(build, /^FROM --platform=\$BUILDPLATFORM /)
+  for (const stage of [node24, final]) assert.doesNotMatch(stage, /^RUN /m)
+})
+
 test('la etapa build del Dockerfile pasa sin tocar nada: module-lock, npm ci, pantallas y bundles; y las pruebas del módulo', () => {
   const first = jsonLines(run(process.execPath, ['packages/module/bin/module-lock.mjs'], base)).at(-1)
   assert.equal(first.status, 'ok'); assert.equal(first.changed, true); assert.deepEqual(first.workspaces, [moduleDir])

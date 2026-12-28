@@ -80,6 +80,8 @@ jobs:
           context: base
           file: base/${{ env.MODULE_DIR }}/Dockerfile
           target: module
+          # Para servidores Intel/AMD y ARM. Una sola etiqueta y un solo digest: cada servidor descarga la suya.
+          platforms: linux/amd64,linux/arm64
           build-args: BUILD_REVISION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}

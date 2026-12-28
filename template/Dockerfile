@@ -6,7 +6,10 @@
 FROM node:24.22.0-bookworm-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS node24
 WORKDIR /app
 
-FROM node24 AS build
+# Lo que se construye es JavaScript y vale para cualquier procesador: se hace en el de la máquina que construye y a la imagen
+# final, que sale para Intel/AMD y ARM, solo se copian ficheros. Por eso la etapa `module` no lleva ningún RUN.
+FROM --platform=$BUILDPLATFORM node:24.22.0-bookworm-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS build
+WORKDIR /app
 COPY . .
 # El lock de dvi-base no conoce este módulo cuando la CI lo mete en examples/ sobre una base recién clonada: module-lock
 # lo añade sin mover nada de lo que la base fija, y después `npm ci` instala exactamente eso.
@@ -34,15 +37,17 @@ EXPOSE 3000
 STOPSIGNAL SIGTERM
 CMD ["node", "server.cjs"]
 
-FROM node24 AS module
+# Los ficheros de la imagen de producción, con el commit comprobado.
+FROM build AS module-files
 ARG BUILD_REVISION
 RUN node -e 'if (!/^[a-f0-9]{40}$/.test(process.env.BUILD_REVISION || "")) { console.error("BUILD_REVISION tiene que ser el SHA del commit"); process.exit(1) }'
+RUN mkdir /files && cp /out/server.cjs packages/module/assets/healthcheck.mjs /files/ && cp -r __DIR__/dist/ui __DIR__/migrations /files/
+
+FROM node24 AS module
+ARG BUILD_REVISION
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 MIGRATIONS_DIR=/app/migrations UI_DIR=/app/ui BUILD_REVISION=$BUILD_REVISION
 LABEL org.opencontainers.image.revision=$BUILD_REVISION
-COPY --from=build --chown=node:node /out/server.cjs ./server.cjs
-COPY --from=build --chown=node:node /app/__DIR__/dist/ui ./ui
-COPY --chown=node:node __DIR__/migrations ./migrations
-COPY --chown=node:node packages/module/assets/healthcheck.mjs ./healthcheck.mjs
+COPY --from=module-files --chown=node:node /files ./
 USER node
 EXPOSE 3000
 STOPSIGNAL SIGTERM
