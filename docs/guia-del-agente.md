@@ -89,10 +89,37 @@ GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un
    - **Si ya tiene uno preparado:** `README.md` del módulo, «Instalar una versión en el servidor». Necesita permiso para leer la imagen en el registro de GitHub.
 2. Pide a la persona que ponga esa dirección en `https://dvi.taskai.work/verticales/<clave>#direccion-de-pruebas`. Tú no puedes.
 3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical: se abre su panel (`https://panel.taskai.work`) y el módulo sale en el menú.
-
 4. Monta [el ejecutor](ejecutor.md) en el servidor: a partir de ahí, cada versión que se autorice se instala sola.
 
 A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…).
+
+## 7. Déjala lista para que la persona la valide
+
+Vale para cada versión. `retomar` te dice en `module_cycle` por dónde vas.
+
+1. **Que se autorice su entrega.** Si `module_cycle` te la pide a ti, usa `list_delivery_policies` y `authorize_delivery_by_policy`. Si se la pide a la persona, dale el `person_url`.
+2. **Espera al ejecutor.** La instala en un minuto o dos. `get_module_deployments` trae el `entrega_id` en `destinations[].last_delivered`; está instalada cuando su `estado` es `ejecutada`.
+3. **Pide al taller que la compruebe:**
+
+   ```
+   observe_delivery {"vertical": "<clave de la vertical>", "entrega_id": "<entrega_id>"}
+   ```
+
+   El taller entra un momento en la empresa de desarrollo, mira que el módulo esté ahí y que tu dirección de pruebas sirva justo ese commit, y lo deja registrado. Tú no necesitas ninguna clave. Guarda `vinculo_externo.ejecucion_id` y `vinculo_externo.entorno_id` de la respuesta.
+4. **Prueba la versión y publica lo que has visto** en la dirección de pruebas, no en local:
+
+   ```
+   publicar_resultado {"vertical": "<clave de la vertical>", "evidencia": {
+     "clave_operacion": "<una tuya, distinta cada vez>", "escenario": "<qué has probado>", "resultado": "ok", "nota": "<qué has visto>",
+     "alcance": "remoto", "procedencia": "ejecucion", "ejecutada_en": "<fecha y hora ISO en UTC>", "rev": <definicion.rev de retomar>,
+     "repo": "github.com/<propietario>/<repositorio>", "commit": "<commit de la versión>",
+     "entorno_id": "<entorno_id>", "ejecucion_id": "<ejecucion_id>", "entregable_id": "<entregable_id>", "entregable_version": <versión>,
+     "referencia": null, "vinculo_version": null, "ejecutor_declarado": null, "artefacto": null, "requisitos": [], "rectifica_a": null}}
+   ```
+
+   Si algo falla, publícalo con `"resultado": "fallo"`, corrígelo y saca otra versión.
+5. **Que otro lo confirme.** El verificador, con **su** clave, repite la prueba y llama a `atestar` con el `id` de tu evidencia y su veredicto. Tú no puedes confirmar lo tuyo.
+6. **La valida la persona.** `module_cycle` ya solo le pide eso: dale su `person_url` y dile qué mirar.
 
 ## Lo que es de la persona
 
@@ -109,6 +136,7 @@ Dale el enlace a la pantalla exacta y dile qué pulsar. Nunca le pases órdenes 
 | Descargar la clave del ejecutor, o pedir otra | `/verticales/<clave>/donde-corre/ejecutor` |
 | Aprobar lo que propones | `/verticales/<clave>/historial` |
 | Autorizar una entrega | `/verticales/<clave>/aplicaciones` |
+| Validar la versión | el `person_url` de `module_cycle` |
 
 Algunos textos del taller nombran `dvi`, un programa de terminal. No lo necesitas: las herramientas del MCP y estos enlaces cubren todo lo de esta guía.
 
@@ -123,3 +151,6 @@ Algunos textos del taller nombran `dvi`, un programa de terminal. No lo necesita
 | `erp_module_owner_mismatch` | El `owner` de `module.json` no es el nombre de integrador en Pimia | Corrígelo y saca otra versión |
 | `module_used_by_other_vertical` | Esa clave de módulo ya la usa otra vertical tuya | Otra `key` en `module.json` y otra versión |
 | La construcción de GitHub falla al momento | Falta `DVI_BASE_REF` o apunta a un commit que no existe | Revisa la variable |
+| `409 transicion_invalida` al observar | La versión todavía no está instalada | Espera al ejecutor; si tarda, mira su apartado «Si algo falla» en [su guía](ejecutor.md) |
+| `409 content_mismatch` al observar | En la dirección de pruebas corre otra versión, u otro módulo | `campo`, `esperado` y `observado` dicen qué; corrígelo y repite |
+| `502 module_observation_unavailable` al observar | El módulo o la empresa de desarrollo no responden | `step` y `reason` dicen cuál y por qué. La dirección tiene que ser pública y con `https` |
