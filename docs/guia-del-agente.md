@@ -90,7 +90,9 @@ GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un
 2. Pide a la persona que ponga esa dirección en `https://dvi.taskai.work/verticales/<clave>#direccion-de-pruebas`. Tú no puedes.
 3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical: se abre su panel (`https://panel.taskai.work`) y el módulo sale en el menú.
 
-A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…) y otra instalación.
+4. Monta [el ejecutor](ejecutor.md) en el servidor: a partir de ahí, cada versión que se autorice se instala sola.
+
+A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…).
 
 ## Lo que es de la persona
 
@@ -104,6 +106,7 @@ Dale el enlace a la pantalla exacta y dile qué pulsar. Nunca le pases órdenes 
 | Dar acceso a un repositorio | `/cuenta/github/acceso?repository=<propietario>%2F<repositorio>` |
 | Ver la vertical en Pimia y su entorno de desarrollo | `/verticales/<clave>#seccion-en-pimia` |
 | Poner la dirección de pruebas | `/verticales/<clave>#direccion-de-pruebas` |
+| Descargar la clave del ejecutor, o pedir otra | `/verticales/<clave>/donde-corre/ejecutor` |
 | Aprobar lo que propones | `/verticales/<clave>/historial` |
 | Autorizar una entrega | `/verticales/<clave>/aplicaciones` |
 
