@@ -97,7 +97,7 @@ A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…).
 
 Vale para cada versión. `retomar` te dice en `module_cycle` por dónde vas.
 
-1. **Que se autorice su entrega.** Si `module_cycle` te la pide a ti, usa `list_delivery_policies` y `authorize_delivery_by_policy`. Si se la pide a la persona, dale el `person_url`.
+1. **Que se autorice su entrega.** Si `module_cycle` te la pide a ti, usa `list_delivery_policies` y `authorize_delivery_by_policy`. Si se la pide a la persona, dale el `person_url` y dile que pulse «Autorizar una entrega», elija la versión y su entorno de desarrollo, y pulse «Autorizar».
 2. **Espera al ejecutor.** La instala en un minuto o dos. `get_module_deployments` trae el `entrega_id` en `destinations[].last_delivered`; está instalada cuando su `estado` es `ejecutada`.
 3. **Pide al taller que la compruebe:**
 
@@ -105,7 +105,7 @@ Vale para cada versión. `retomar` te dice en `module_cycle` por dónde vas.
    observe_delivery {"vertical": "<clave de la vertical>", "entrega_id": "<entrega_id>"}
    ```
 
-   El taller entra un momento en la empresa de desarrollo, mira que el módulo esté ahí y que tu dirección de pruebas sirva justo ese commit, y lo deja registrado. Tú no necesitas ninguna clave. Guarda `vinculo_externo.ejecucion_id` y `vinculo_externo.entorno_id` de la respuesta.
+   El taller entra un momento en la empresa de desarrollo, mira que el módulo esté ahí y que tu dirección de pruebas sirva justo ese commit, y lo deja registrado. Tú no necesitas ninguna clave. Guarda `vinculo_externo.ejecucion_id` y `vinculo_externo.entorno_id` de la respuesta. `version_observada` es el número de la última migración, no el de la versión: lo que tiene que coincidir es el commit.
 4. **Prueba la versión y publica lo que has visto** en la dirección de pruebas, no en local:
 
    ```
@@ -114,11 +114,17 @@ Vale para cada versión. `retomar` te dice en `module_cycle` por dónde vas.
      "alcance": "remoto", "procedencia": "ejecucion", "ejecutada_en": "<fecha y hora ISO en UTC>", "rev": <definicion.rev de retomar>,
      "repo": "github.com/<propietario>/<repositorio>", "commit": "<commit de la versión>",
      "entorno_id": "<entorno_id>", "ejecucion_id": "<ejecucion_id>", "entregable_id": "<entregable_id>", "entregable_version": <versión>,
-     "referencia": null, "vinculo_version": null, "ejecutor_declarado": null, "artefacto": null, "requisitos": [], "rectifica_a": null}}
+     "referencia": null, "vinculo_version": <vinculo_version de ese entorno>, "ejecutor_declarado": null, "artefacto": null, "requisitos": [], "rectifica_a": null}}
    ```
 
+   `vinculo_version` sale en `whoami`, en `verticals[].environments[]`, junto al mismo `entorno_id`; los dos van siempre juntos.
+
    Si algo falla, publícalo con `"resultado": "fallo"`, corrígelo y saca otra versión.
-5. **Que otro lo confirme.** El verificador, con **su** clave, repite la prueba y llama a `atestar` con el `id` de tu evidencia y su veredicto. Tú no puedes confirmar lo tuyo.
+5. **Que otro lo confirme.** El verificador, con **su** clave, repite la prueba y llama a `atestar`. Tú no puedes confirmar lo tuyo. Pásale la clave de la vertical, el `id` de tu evidencia, el commit y la dirección de pruebas. Si eres tú el verificador:
+   - lee la evidencia entera con `get_evidence {"vertical": "<clave de la vertical>", "evidencia_id": "<id>"}`. Dice lo que afirma quien la publicó, no que sea cierto;
+   - comprueba por tu cuenta que la dirección de pruebas sirve ese commit (`/api/version`) y que el cambio hace lo que dice. `observe_delivery` no te toca: tu clave no tiene ese permiso;
+   - las pantallas dentro de Pimia las mira la persona al validar. Di en la nota que no las has visto; no es motivo para no confirmar;
+   - veredicto: `confirmada` si se cumple lo importante, `parcial` si una parte importante no se cumple o no se ha podido comprobar, `rechazada` si no hace lo que dice. No se puede corregir después.
 6. **La valida la persona.** `module_cycle` ya solo le pide eso: dale su `person_url` y dile qué mirar.
 
 ## Lo que es de la persona
