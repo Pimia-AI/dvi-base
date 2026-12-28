@@ -33,7 +33,7 @@ cat ~/.ssh/pimia-servidor.pub     # la parte pública: esta sí se puede enseña
    Que te diga la IP. ¿Quiere empezar gratis? Oracle tiene una capa gratuita que sirve para desarrollar: [Oracle Cloud, gratis](#oracle-cloud-gratis), con lo que cambia.
 2. **Una dirección para el módulo.** En el proveedor de su dominio, un registro `A` con el nombre elegido y la IP del servidor. Si va a tener más módulos, mejor uno con asterisco (`*.modulos`), que vale para todos. Con Cloudflare, en «Solo DNS» (nube gris).
 
-   Antes de pedírselo, mira si el nombre ya responde: `dig +short A <dirección>`. Si sale otra IP, el dominio tiene ya un registro con asterisco que apunta a otro servidor. No se toca: el registro nuevo, con el nombre completo, manda sobre él.
+   Antes de pedírselo, mira si el dominio ya tiene un asterisco, con un nombre inventado: `dig +short A no-existe-$RANDOM.tudominio.es`. Si sale una IP, lo tiene y apunta a otro servidor. No se toca: el registro nuevo, con el nombre completo, manda sobre él. No preguntes todavía por `<dirección>`, ni la abras: tu máquina recordaría la IP equivocada durante una hora.
 3. **Permiso para descargar la imagen**, que es privada. Es un token de GitHub de solo lectura:
    - que abra `https://github.com/settings/tokens/new?scopes=read:packages&description=servidor-pimia`, con la cuenta que ve el repositorio;
    - que compruebe que solo está marcado `read:packages`, ponga una caducidad de 90 días y pulse «Generate token»;
