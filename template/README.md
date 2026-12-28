@@ -59,6 +59,36 @@ público de npm (`https://registry.npmjs.org/`) con su `integrity`, sin `file:`,
 la salida lista todas las entradas nuevas del lock. Si `DVI_BASE_REF` apunta a un commit de
 dvi-base sin ese fichero, la construcción falla: usa uno más reciente.
 
+## Instalar una versión en el servidor, y volver a la anterior
+
+Lo normal es tener **dos instalaciones** en el servidor, cada una con su dirección, su carpeta (`/opt/<proyecto>`) y su base
+de datos: la de **pruebas**, que es la que se declara en el taller y ve tu empresa de desarrollo, y la de los
+**clientes**. La dirección de los clientes se elige en el panel central al publicar. No pases datos de clientes a la de
+pruebas.
+
+En cada carpeta van `compose.yaml` (`deploy/compose.server.yaml`), `postgres-init.sh`, `.env` e `install.sh`
+(`deploy/install.sh`). Con la imagen ya en el servidor:
+
+```sh
+bash /opt/<proyecto>/install.sh <imagen>
+```
+
+Copia la base de datos en `backups/`, aplica las migraciones, arranca y espera a que responda esa versión. Si no arranca,
+vuelve solo a la anterior. Para volver después, la misma orden con la imagen anterior: los datos se quedan.
+
+1. Instala la versión en la de pruebas y mírala en tu empresa de desarrollo.
+2. Instala **la misma imagen** en la de los clientes. Desde ese momento usan el código nuevo.
+3. Publícala en el panel central: es lo que les lleva el menú, las pantallas y los permisos nuevos. Con la vertical en
+   producción, Pimia comprueba que esa versión es la que corre en la dirección de los clientes, y si no, no publica.
+
+Al volver atrás cambia el código, no lo publicado. Si ya habías publicado la versión nueva y traía pantallas, siguen en el
+menú y no abren hasta que instales y publiques otra versión.
+
+**Cuándo se puede volver.** Si las migraciones nuevas solo añaden y llevan la marca `-- dvi:additive` (`AGENTS.md` §3). Si no,
+`install.sh` lo dice antes de tocar nada y no instala. Con `--no-way-back` la acepta: para el módulo mientras hace la copia, y
+de esa versión solo se vuelve con `--restore <copia>`, que pierde lo apuntado después. Las copias llevan los datos de tus
+clientes y no se borran solas: guárdalas o bórralas tú.
+
 ## La carpeta `.dvi/`
 
 Solo se versiona `.dvi/documentos.yml`, la convención con la que el taller lee los documentos de la vertical (entrevistas,

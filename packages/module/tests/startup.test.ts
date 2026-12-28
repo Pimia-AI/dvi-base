@@ -23,7 +23,7 @@ const NOT_FOUND = ['/healthz.rsc', '/api/notes.rsc', '/_next/data/x/healthz.json
   'http://evil.example/healthz']
 
 test('el bundle arranca solo con PIMIA_BASE_URL y la base; fuera de su tabla, 404 vacío con las cabeceras del módulo', { timeout: 30000 }, async () => {
-  const port = await unusedPort(), instance = server({ ...moduleEnv, PORT: String(port) })
+  const port = await unusedPort(), instance = server({ ...moduleEnv, PORT: String(port), BUILD_REVISION: 'c'.repeat(40) })
   try {
     assert.equal(await live(port), true, 'Arranca solo con lo suyo')
     const health = await rawRequest(port, 'GET', '/healthz')
@@ -33,10 +33,10 @@ test('el bundle arranca solo con PIMIA_BASE_URL y la base; fuera de su tabla, 40
     assert.equal(ready.status, 503); assert.equal(ready.headers['retry-after'], '5'); assert.deepEqual(JSON.parse(ready.body), { status: 'unavailable' }); moduleHeaders(ready, '/readyz')
     const version = await rawRequest(port, 'GET', '/api/version')
     assert.equal(version.status, 503); assert.equal(JSON.parse(version.body).error, 'unavailable'); moduleHeaders(version, '/api/version')
-    // Dice qué módulo es sin token y sin base: es lo que Pimia mira en su dirección antes de publicar en producción.
+    // Dice qué módulo es y qué versión corre, sin token y sin base: es lo que Pimia mira en su dirección antes de publicar en producción.
     const identity = await rawRequest(port, 'GET', '/.well-known/pimia-module', { host: 'evil.example', 'x-forwarded-host': 'evil.example' })
     assert.equal(identity.status, 200); assert.equal(identity.headers['content-type'], 'application/json')
-    assert.deepEqual(JSON.parse(identity.body), { module: 'dvi-base/dvi-base-notes' }); moduleHeaders(identity, 'identidad')
+    assert.deepEqual(JSON.parse(identity.body), { module: 'dvi-base/dvi-base-notes', commit: 'c'.repeat(40) }); moduleHeaders(identity, 'identidad')
     for (const target of NOT_FOUND) {
       const reply = await rawRequest(port, 'GET', target, { accept: 'text/html', 'x-forwarded-host': 'evil.example' })
       assert.equal(reply.status, 404, target); assert.equal(reply.body, '', target); moduleHeaders(reply, target)

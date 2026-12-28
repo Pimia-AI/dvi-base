@@ -6,7 +6,7 @@ import { databaseUrl, readModuleConfig, type Environment } from './config'
 import { createModuleServer, type BaseHandlers, type ModuleDefinition } from './server'
 import { closeModulePool, configureStore, modulePool } from './store'
 import { createDiagnostics, createIdentity } from './diagnostics'
-import { MigrationError, readMigrations, migrate, type Migration } from './migrations'
+import { MigrationError, planMigrations, readMigrations, migrate, type Migration } from './migrations'
 import type { Manifest } from './manifest'
 import { loadUi, readHostOrigins } from './ui'
 import { createModuleDeps } from './deps'
@@ -24,6 +24,9 @@ import { runClientKeyCommand } from './client-keys'
  *
  * `node server.cjs migrate`: aplica las migraciones con el rol propietario (`DATABASE_OWNER_URL`), concede al rol de
  * `DATABASE_URL` lo suyo y escribe una línea JSON por resultado. Código 0 si todo fue bien.
+ *
+ * `node server.cjs migrate --plan`: qué aplicaría, sin aplicarlo y sin el rol propietario. Dice si todo lo pendiente está
+ * marcado como «solo añade» (`additive`), que es lo que permite volver después a la imagen anterior (`deploy/install.sh`).
  *
  * `node server.cjs seed`: aplica los datos de ejemplo (`SEEDS_DIR`, por defecto `./seeds`, en orden) con el rol
  * propietario. Solo en la compilación de desarrollo: el bundle de producción no lo admite.
@@ -57,7 +60,7 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
   const [command, ...args] = options.argv ?? process.argv.slice(2)
   const door = options.clientDoor?.queries?.length || options.clientDoor?.operations?.length ? options.clientDoor : undefined
   if (command === 'migrate') {
-    void runMigrateCommand(options.manifest, env, Boolean(door)).then(code => process.exit(code))
+    void (args.includes('--plan') ? runPlanCommand(options.manifest, env) : runMigrateCommand(options.manifest, env, Boolean(door))).then(code => process.exit(code))
     return undefined
   }
   if (command === 'client-key') {
@@ -87,7 +90,7 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
     const session = { GET: (request: Request) => withModule(request, deps, async who => json({ data: who })) }
     // La entrada de clientes: si lo que declara el módulo no cumple, no arranca, y se dice qué falla (no lleva valores de configuración).
     const clientDoor = door ? createClientDoor(door, { schema: options.manifest.schema, database: modulePool, onFailure: doorFailure }) : undefined
-    server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, moduleIdentity: createIdentity(options.manifest), ...options.baseHandlers }, ui, clientDoor })
+    server = createModuleServer(options, { baseHandlers: { ...diagnostics, session, moduleIdentity: createIdentity(options.manifest, env.BUILD_REVISION?.trim()), ...options.baseHandlers }, ui, clientDoor })
   } catch (error) {
     if (error instanceof ClientDoorError) console.error(error.message)
     console.error(CANCELLED)
@@ -123,10 +126,26 @@ export function startModule<const R extends readonly RouteDef[]>(options: StartO
   return server
 }
 
+const migrationNames = (list: readonly { version: number; name: string }[]) => list.map(m => `${String(m.version).padStart(4, '0')}_${m.name}`)
+
+/** `migrate --plan`: una línea JSON con lo que haría `migrate`. Lee con el rol de ejecución y no cambia nada. */
+async function runPlanCommand(manifest: Manifest, env: Environment): Promise<number> {
+  const line = (data: Record<string, unknown>) => console.log(JSON.stringify({ step: 'migrations_plan', ...data }))
+  try {
+    const plan = await planMigrations({ databaseUrl: databaseUrl(env), schema: manifest.schema, migrations: readMigrations(migrationsDir(env)) })
+    const blocking = plan.pending.filter(m => !m.additive)
+    line({ status: 'ok', schema: manifest.schema, pending: migrationNames(plan.pending), additive: blocking.length === 0, not_additive: migrationNames(blocking), newer: migrationNames(plan.newer), already_applied: plan.alreadyApplied })
+    return 0
+  } catch (error) {
+    if (error instanceof MigrationError) line({ status: 'error', reason: error.reason, version: error.version ?? null, message: error.message })
+    else line({ status: 'error', reason: 'database', message: 'No se pudo leer el historial de migraciones (DATABASE_URL)' })
+    return 1
+  }
+}
+
 /** `migrate`: una línea JSON con el resultado (con entrada de clientes, antes otra con las de la base). Nunca escribe una dirección de base. */
 async function runMigrateCommand(manifest: Manifest, env: Environment, door: boolean): Promise<number> {
   const line = (data: Record<string, unknown>) => console.log(JSON.stringify({ step: 'migrations', ...data }))
-  const names = (applied: { version: number; name: string }[]) => applied.map(m => `${String(m.version).padStart(4, '0')}_${m.name}`)
   let migrations: Migration[], ownerUrl: string, runtimeRole: string
   try {
     migrations = readMigrations(migrationsDir(env))
@@ -144,8 +163,8 @@ async function runMigrateCommand(manifest: Manifest, env: Environment, door: boo
   }
   try {
     const result = await migrate({ ownerUrl, runtimeRole, schema: manifest.schema, migrations, baseMigrations: door ? BASE_MIGRATIONS : undefined })
-    if (result.base) line({ step: 'base_migrations', status: 'ok', schema: manifest.schema, applied: names(result.base.applied), already_applied: result.base.alreadyApplied })
-    line({ status: 'ok', schema: manifest.schema, applied: names(result.applied), already_applied: result.alreadyApplied })
+    if (result.base) line({ step: 'base_migrations', status: 'ok', schema: manifest.schema, applied: migrationNames(result.base.applied), already_applied: result.base.alreadyApplied })
+    line({ status: 'ok', schema: manifest.schema, applied: migrationNames(result.applied), already_applied: result.alreadyApplied })
     return 0
   } catch (error) {
     if (error instanceof MigrationError) line({ ...(error.history === 'base' ? { step: 'base_migrations' } : {}), status: 'error', reason: error.reason, version: error.version ?? null, message: error.message })

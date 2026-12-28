@@ -6,8 +6,9 @@ import type { Manifest } from './manifest'
 /**
  * `/readyz` y `/api/version`: lo que el DVI y el `HEALTHCHECK` observan. `/readyz` conserva el nombre del de una vertical anterior
  * en producción, pero en vez de mirar columnas de tablas clínicas comprueba que la base
- * contesta con el rol de ejecución y que el historial de migraciones coincide exactamente con las migraciones del
- * módulo (versiones, nombres y checksums). En una transacción de solo lectura, con tiempos de 1,5 s, y sin detalles
+ * contesta con el rol de ejecución y que el historial de migraciones coincide con las migraciones del módulo (versiones,
+ * nombres y checksums); detrás solo admite las de una versión más nueva marcadas como «solo añade» (`migrations.ts`), para
+ * poder volver atrás. En una transacción de solo lectura, con tiempos de 1,5 s, y sin detalles
  * en la respuesta.
  *
  * `/api/version` dice qué corre: `{module, commit, migrations: [{version, name}]}`, con las migraciones leídas del
@@ -45,14 +46,17 @@ async function withHistory<T>(options: DiagnosticsOptions, read: (applied: Appli
   }
 }
 
+/** El commit de la imagen, si es un SHA de 40 cifras. */
+const readCommit = (revision?: string) => revision && /^[0-9a-f]{40}$/.test(revision) ? revision : null
+
 export function createDiagnostics(options: DiagnosticsOptions): { readyz: { GET: Handler }; version: { GET: Handler } } {
-  const commit = options.commit && /^[0-9a-f]{40}$/.test(options.commit) ? options.commit : null
+  const commit = readCommit(options.commit)
   return {
     readyz: {
       GET: async () => {
         try {
           await withHistory(options, (applied, base) => {
-            if (!applied || applied.length !== options.migrations.length) throw new Error('Migraciones pendientes')
+            if (!applied || applied.length < options.migrations.length) throw new Error('Migraciones pendientes')
             checkHistory(applied, options.migrations)
             const needed = options.baseMigrations
             if (needed) {
@@ -80,13 +84,15 @@ export function createDiagnostics(options: DiagnosticsOptions): { readyz: { GET:
 }
 
 /**
- * `/.well-known/pimia-module`: qué módulo responde en esta dirección, `{module: "owner/key"}`, la misma audiencia del
- * token de módulo. Es pública: Pimia ERP la lee antes de publicar una versión con la vertical en producción, para no
- * mandar a las personas de los clientes a una dirección que no es la del módulo. No toca la base ni pide token.
+ * `/.well-known/pimia-module`: qué módulo responde en esta dirección y qué versión, `{module: "owner/key", commit}`.
+ * `module` es la misma audiencia del token de módulo; `commit`, el de la imagen (`BUILD_REVISION`), o `null` si no lo
+ * lleva. Es pública: Pimia ERP la lee antes de publicar una versión con la vertical en producción, para no mandar a las
+ * personas de los clientes a una dirección que no es la del módulo ni a una versión que no está instalada. No toca la
+ * base ni pide token.
  */
-export function createIdentity(manifest: Pick<Manifest, 'owner' | 'key'>): { GET: Handler } {
-  const module = `${manifest.owner}/${manifest.key}`
-  return { GET: async () => json({ module }) }
+export function createIdentity(manifest: Pick<Manifest, 'owner' | 'key'>, revision?: string): { GET: Handler } {
+  const identity = { module: `${manifest.owner}/${manifest.key}`, commit: readCommit(revision) }
+  return { GET: async () => json(identity) }
 }
 
 /** Sin diagnóstico configurado (un servidor de pruebas sin base): no está listo, y no dice versión ni qué módulo es. */

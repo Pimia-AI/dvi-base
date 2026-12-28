@@ -80,6 +80,12 @@ docker compose -p <proyecto> --project-directory /opt/<proyecto> run --rm migrat
 
 La orden escribe una línea JSON con la clave. Se enseña esa vez y no más: se entrega al conector por un canal seguro, y en la base solo queda su huella. Para retirarla se usan `client-key list`, que da el `id`, y `client-key revoke --id <id>`. Desde ese momento, la entrada contesta `401`. Con `--verifies phone`, además, la entrada cree a ese conector cuando dice que un teléfono está verificado: solo para el que lo comprueba de verdad. En local es lo mismo, desde la carpeta del módulo arrancado: `docker compose --env-file .dvi/local.env run --rm migrate node server.cjs client-key create --tenant demo --company 1 --caller muse`.
 
+## Instalar y volver atrás
+
+`template/deploy/install.sh` instala una imagen del módulo en el servidor con copia de la base de datos, comprobación y vuelta automática a la anterior. Se puede volver a la imagen anterior sin perder datos si las migraciones nuevas solo añaden y llevan la marca `-- dvi:additive`; si no, el guion lo avisa antes de tocar nada. La tolerancia va dentro de la imagen a la que se vuelve: vale desde la primera versión hecha con esta base. Cómo se usa, con una instalación de pruebas y otra para los clientes: `template/README.md`; las reglas de las migraciones, `template/AGENTS.md` §3.
+
+Un módulo creado antes copia `template/deploy/install.sh` a su `deploy/` y apunta su `DVI_BASE_REF` a esta base o a una más nueva.
+
 ## Qué hay aquí
 
 | Carpeta | Qué hay |

@@ -9,7 +9,7 @@ export { createModuleServer, healthz, MAX_BODY_BYTES, type Handler, type Handler
 export { startModule, CANCELLED, type StartOptions } from './start'
 export { readManifest, SCOPE, type Manifest, type Screen } from './manifest'
 export { modulePool, closeModulePool, configureStore, scopeOf, isUniqueViolation, type Scope } from './store'
-export { readMigrations, migrate, readApplied, checkHistory, MigrationError, sha256, type Migration, type AppliedMigration, type HistoryResult, type MigrateResult, type MigrateOptions } from './migrations'
+export { readMigrations, migrate, planMigrations, readApplied, checkHistory, MigrationError, sha256, type Migration, type AppliedMigration, type HistoryResult, type MigrateResult, type MigrateOptions, type MigrationPlan } from './migrations'
 export { createDiagnostics, createIdentity, type DiagnosticsOptions } from './diagnostics'
 export { loadUi, readHostOrigins, frameAncestors, type Ui } from './ui'
 export {

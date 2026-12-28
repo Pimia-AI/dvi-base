@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
-import { migrate, readMigrations, MigrationError, sha256 } from '../src/migrations'
+import { migrate, planMigrations, readMigrations, MigrationError, sha256 } from '../src/migrations'
 import { createDiagnostics } from '../src/diagnostics'
 
 const ownerUrl = process.env.TEST_PG_OWNER_URL!, runtimeUrl = process.env.TEST_PG_RUNTIME_URL!
@@ -164,4 +164,45 @@ test('regresión (revisión, 3.ª pasada): lo que se registra como aplicado es l
   await assert.rejects(migrate({ ownerUrl, runtimeRole, schema: 'm_open', migrations: [{ version: 1, name: 'open', file: '0001_open.sql', sql: open, checksum: sha256(open) }] }), reason('syntax', 1))
   assert.deepEqual(await query(ownerUrl, "SELECT to_regclass('m_open.x') AS x"), [{ x: null }])
   assert.deepEqual(await history('m_open'), [])
+})
+
+test('volver a la versión anterior: arranca si lo que no conoce está marcado, escribe, y al avanzar otra vez no falta nada', async () => {
+  const first = { '0001_t.sql': 'CREATE TABLE t (id int PRIMARY KEY, v text);' }
+  const second = { ...first, '0002_pin.sql': '-- dvi:additive\nALTER TABLE t ADD COLUMN pinned boolean NOT NULL DEFAULT false;' }
+  const older = folder(first), newer = folder(second)
+  const ready = async (dir: string) => (await createDiagnostics({ key: 'prueba', schema: 'm_back', migrations: readMigrations(dir), databaseUrl: () => runtimeUrl }).readyz.GET(new Request('http://m/readyz'), {})).status
+  const plan = (dir: string) => planMigrations({ databaseUrl: runtimeUrl, schema: 'm_back', migrations: readMigrations(dir) })
+  // El plan no cambia nada: ni el esquema existe todavía.
+  assert.deepEqual((await plan(older)).pending.map(m => m.name), ['t'])
+  assert.deepEqual(await query(ownerUrl, "SELECT to_regnamespace('m_back') AS s"), [{ s: null }])
+  await migrate(options('m_back', older))
+  assert.deepEqual((await plan(newer)).pending.map(m => [m.name, m.additive]), [['pin', true]])
+  assert.equal(await ready(newer), 503, 'sin migrar no está listo')
+  await migrate(options('m_back', newer))
+  assert.equal(await ready(newer), 200)
+  // La versión anterior sobre la base nueva: migra sin hacer nada, está lista y trabaja.
+  assert.deepEqual(await migrate(options('m_back', older)), { applied: [], alreadyApplied: 2 })
+  assert.equal(await ready(older), 200)
+  const back = await plan(older)
+  assert.deepEqual([back.pending.length, back.newer.map(m => m.name)], [0, ['pin']])
+  await query(runtimeUrl, "INSERT INTO m_back.t (id, v) VALUES (1, 'con la anterior')")
+  assert.deepEqual((await migrate(options('m_back', newer))).applied, [])
+  assert.deepEqual(await query(runtimeUrl, 'SELECT id, v, pinned FROM m_back.t'), [{ id: 1, v: 'con la anterior', pinned: false }])
+  // Con una sin marcar detrás, no: ni migra, ni está lista, y el plan lo dice.
+  await migrate(options('m_back', folder({ ...second, '0003_drop.sql': 'ALTER TABLE t DROP COLUMN v;' })))
+  await assert.rejects(migrate(options('m_back', older)), reason('unknown', 3))
+  await assert.rejects(plan(older), reason('unknown', 3))
+  assert.equal(await ready(older), 503)
+})
+
+test('el historial que dejó una base anterior, sin la columna de la marca, se lee igual y la gana al migrar', async () => {
+  const sql = 'CREATE TABLE t (id int);', dir = folder({ '0001_t.sql': sql, '0002_u.sql': '-- dvi:additive\nCREATE TABLE u (id int);' })
+  await query(ownerUrl, 'CREATE SCHEMA m_legacy')
+  await query(ownerUrl, `CREATE TABLE m_legacy.migrations (version integer PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(), duration_ms integer NOT NULL)`)
+  await query(ownerUrl, `INSERT INTO m_legacy.migrations (version, name, checksum, duration_ms) VALUES (1, 't', '${sha256(sql)}', 0)`)
+  await query(ownerUrl, `GRANT USAGE ON SCHEMA m_legacy TO ${runtimeRole}`)
+  await query(ownerUrl, `GRANT SELECT ON m_legacy.migrations TO ${runtimeRole}`)
+  assert.deepEqual((await planMigrations({ databaseUrl: runtimeUrl, schema: 'm_legacy', migrations: readMigrations(dir) })).pending.map(m => m.name), ['u'])
+  await migrate(options('m_legacy', dir))
+  assert.deepEqual(await query(ownerUrl, 'SELECT version, additive FROM m_legacy.migrations ORDER BY version'), [{ version: 1, additive: false }, { version: 2, additive: true }])
 })
