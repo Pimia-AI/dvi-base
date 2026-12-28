@@ -243,7 +243,7 @@ test('/readyz: 200 si el historial coincide con las migraciones del módulo; 503
     const port = await start(moduleHandlers, diagnostics)
     const ready = await call(port, 'GET', '/readyz')
     assert.equal(ready.status, 200); assert.deepEqual(JSON.parse(ready.body), { status: 'ready' }); moduleHeaders(ready, '/readyz 200')
-    assert.deepEqual(queries, ['BEGIN READ ONLY', 'SELECT to_regclass($1) AS table_ref', 'SELECT version, name, checksum FROM "notes".migrations ORDER BY version', 'COMMIT'])
+    assert.deepEqual(queries, ['BEGIN READ ONLY', 'SELECT to_regclass($1) AS table_ref', `SELECT version, name, checksum, coalesce((to_jsonb(history)->>'additive')::boolean, false) AS additive FROM "notes".migrations AS history ORDER BY version`, 'COMMIT'])
     assert.equal(closed, 1)
     const version = await call(port, 'GET', '/api/version')
     assert.equal(version.status, 200); moduleHeaders(version, '/api/version')

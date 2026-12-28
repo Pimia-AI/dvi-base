@@ -23,14 +23,22 @@ import pg from 'pg'
  * volver atrás. Con ellas, el rol de ejecución solo lee las tablas `base_…`: se le quitan `INSERT` y `UPDATE`, y además
  * llevan seguridad por filas con solo política de lectura, que sigue valiendo si un migrador anterior se los devuelve. La
  * excepción son las de `BASE_RUNTIME_TABLES`, que escribe y limpia él.
+ *
+ * **Volver a la imagen anterior.** Una migración del módulo que solo añade lleva la marca `-- dvi:additive` en una línea de
+ * su cabecera, y la marca se guarda en el historial (`additive`). Una versión anterior tolera las migraciones que no conoce
+ * si todas llevan la marca: arranca y trabaja como si no estuvieran. Con una sin marca, para, como siempre. La marca se
+ * rechaza si el fichero hace algo más que añadir (`additiveProblem`); eso evita el error evidente, no demuestra que la
+ * versión anterior funcione: se comprueba pasando sus pruebas sobre las tablas nuevas.
  */
-export interface Migration { version: number; name: string; file: string; sql: string; checksum: string }
-export interface AppliedMigration { version: number; name: string; checksum: string }
+export interface Migration { version: number; name: string; file: string; sql: string; checksum: string;
+  /** Lleva la marca `-- dvi:additive`: la versión anterior del módulo puede seguir trabajando con ella aplicada. */
+  additive?: boolean }
+export interface AppliedMigration { version: number; name: string; checksum: string; additive?: boolean }
 export interface HistoryResult { applied: { version: number; name: string; ms: number }[]; alreadyApplied: number }
 /** Lo aplicado en el historial del módulo y, si se pasaron, en el de la base (`base`). */
 export interface MigrateResult extends HistoryResult { base?: HistoryResult }
 export class MigrationError extends Error {
-  constructor(readonly reason: 'directory' | 'name' | 'order' | 'transaction' | 'syntax' | 'checksum' | 'unknown' | 'failed', message: string, readonly version?: number,
+  constructor(readonly reason: 'directory' | 'name' | 'order' | 'transaction' | 'syntax' | 'mark' | 'checksum' | 'unknown' | 'failed', message: string, readonly version?: number,
     /** De qué historial es la migración: el del módulo o el de la base. */
     readonly history: 'module' | 'base' = 'module') { super(message) }
 }
@@ -138,14 +146,70 @@ const TRANSACTION_CONTROL = /^(BEGIN|COMMIT|ROLLBACK|END|ABORT|START TRANSACTION
 export function hasTransactionControl(sql: string): boolean {
   return topLevelStatements(sql).some(statement => TRANSACTION_CONTROL.test(statement))
 }
-/** Lo que se comprueba de cada migración antes de ejecutar nada: que se pueda leer entera y que no controle la transacción. */
-function checkMigrationSql(file: string, version: number, sql: string): void {
+/** La marca de una migración que solo añade: `-- dvi:additive`, sola en su línea y antes de la primera sentencia. */
+function readAdditiveMark(file: string, version: number, sql: string): boolean {
+  let marked = false
+  for (const line of sql.split(/\r\n|\r|\n/)) {
+    if (line.trim() && !line.trimStart().startsWith('--')) break
+    const mark = /^\s*--\s*dvi:(.*)$/i.exec(line)
+    if (!mark) continue
+    if (mark[1].trim() !== 'additive') throw new MigrationError('mark', `${file}: marca no válida «dvi:${mark[1].trim()}» (solo existe «-- dvi:additive»)`, version)
+    marked = true
+  }
+  return marked
+}
+/** Un nombre de tabla de `words`, sin esquema. Entre comillas no se lee: vacío, y nunca coincide con otra. */
+const tableName = (word: string) => word.includes('"') ? '' : word.split('.').at(-1)!
+/** Las acciones de un `ALTER TABLE`, partidas por las comas que no van entre paréntesis. */
+function splitActions(words: string): string[] {
+  const actions = ['']
+  let depth = 0
+  for (const c of words) {
+    if (c === '(') depth++
+    if (c === ')') depth--
+    if (c === ',' && depth === 0) actions.push('')
+    else actions[actions.length - 1] += c
+  }
+  return actions.map(action => action.trim())
+}
+/** Una columna nueva en una tabla que ya existe, con la que siguen valiendo las altas de quien no la conoce. */
+function isHarmlessColumn(action: string): boolean {
+  if (!/^ADD /.test(action) || /^ADD (CONSTRAINT|CHECK|UNIQUE|PRIMARY|FOREIGN|EXCLUDE)\b/.test(action)) return false
+  const filled = /\b(DEFAULT|GENERATED)\b/.test(action)
+  if (/\b(NOT NULL|PRIMARY KEY)\b/.test(action) && !filled) return false
+  // Con valor por defecto y única, la segunda alta de la versión anterior chocaría con la primera.
+  return !(/\bUNIQUE\b/.test(action) && /\bDEFAULT\b/.test(action))
+}
+/**
+ * Qué impide que una migración se marque como «solo añade», o `null`. En las tablas que crea ella misma puede hacer lo que
+ * quiera, menos borrar; en las que ya había, solo añadir columnas que la versión anterior no tenga que rellenar e índices que no sean
+ * únicos. Lo que no se sabe leer (un `DO`, un nombre entre comillas) no se admite.
+ */
+export function additiveProblem(sql: string): string | null {
+  const created = new Set<string>()
+  for (const words of topLevelStatements(sql)) {
+    const table = /^CREATE (?:UNLOGGED )?TABLE (?!IF NOT EXISTS\b)([^\s(]+)/.exec(words)
+    if (table) { created.add(tableName(table[1])); created.delete(''); continue }
+    if (/^CREATE (?:UNLOGGED )?TABLE /.test(words) || /^CREATE INDEX /.test(words) || /^COMMENT ON /.test(words) || /^GRANT /.test(words)) continue
+    if (/^CREATE (FUNCTION|PROCEDURE|SEQUENCE|TYPE|DOMAIN|VIEW|MATERIALIZED VIEW) /.test(words)) continue
+    const target = /^(?:CREATE UNIQUE INDEX .*?\bON(?: ONLY)?|CREATE TRIGGER .*?\bON|CREATE POLICY .*?\bON|INSERT INTO|UPDATE(?: ONLY)?|ALTER TABLE(?: IF EXISTS)?(?: ONLY)?) ([^\s(]+)(.*)$/.exec(words)
+    if (target && created.has(tableName(target[1]))) continue
+    if (target && words.startsWith('ALTER TABLE ') && splitActions(target[2]).every(isHarmlessColumn)) continue
+    return words.length > 120 ? `${words.slice(0, 117)}…` : words
+  }
+  return null
+}
+/** Lo que se comprueba de cada migración antes de ejecutar nada: que se pueda leer entera, que no controle la transacción y que, si dice que solo añade, sea así. */
+function checkMigrationSql(file: string, version: number, sql: string): boolean {
   let control: boolean
   try { control = hasTransactionControl(sql) } catch (error) {
     if (error instanceof SqlLexicalError) throw new MigrationError('syntax', `${file}: ${error.message}; no se ejecuta nada`, version)
     throw error
   }
   if (control) throw transactionError(file, version)
+  const additive = readAdditiveMark(file, version, sql), problem = additive ? additiveProblem(sql) : null
+  if (problem) throw new MigrationError('mark', `${file}: lleva la marca «dvi:additive» y hace algo más que añadir: ${problem}. Quita la marca (no habrá vuelta atrás a la versión anterior) o cambia la migración`, version)
+  return additive
 }
 const transactionError = (file: string, version: number) =>
   new MigrationError('transaction', `${file}: la transacción la abre y la cierra el migrador; quita BEGIN, COMMIT, ROLLBACK, END, ABORT, SAVEPOINT y similares`, version)
@@ -166,8 +230,8 @@ export function readMigrations(dir: string): Migration[] {
     const bytes = readFileSync(join(dir, file))
     const sql = bytes.toString('utf8')
     const version = Number(match[1])
-    checkMigrationSql(file, version, sql)
-    return { version, name: match[2], file, sql, checksum: sha256(bytes) }
+    const additive = checkMigrationSql(file, version, sql)
+    return { version, name: match[2], file, sql, checksum: sha256(bytes), additive }
   })
   migrations.forEach((m, index) => {
     if (m.version !== index + 1) throw new MigrationError('order', `Las versiones van de 0001 en adelante sin huecos ni repetidas: falla ${m.file}`, m.version)
@@ -182,16 +246,21 @@ export async function readApplied(client: pg.ClientBase, schema: string, table: 
   const qualified = `${ident(client, schema)}.${table}`
   const exists = await client.query<{ table_ref: string | null }>('SELECT to_regclass($1) AS table_ref', [qualified])
   if (!exists.rows[0].table_ref) return null
-  const { rows } = await client.query<AppliedMigration>(`SELECT version, name, checksum FROM ${qualified} ORDER BY version`)
+  // `additive` por JSON: el historial que dejó una base anterior no tiene la columna.
+  const { rows } = await client.query<AppliedMigration>(`SELECT version, name, checksum, coalesce((to_jsonb(history)->>'additive')::boolean, false) AS additive FROM ${qualified} AS history ORDER BY version`)
   return rows
 }
 
-/** Lo aplicado es un prefijo exacto de lo que hay en la carpeta: mismas versiones, nombres y checksums. */
+/**
+ * Lo aplicado es un prefijo exacto de lo que hay en la carpeta: mismas versiones, nombres y checksums. Detrás puede llevar
+ * las de una versión más nueva, si todas están marcadas como «solo añade»: así se puede volver a la imagen anterior.
+ */
 export function checkHistory(applied: readonly AppliedMigration[], migrations: readonly Migration[]): void {
   applied.forEach((row, index) => {
     const expected = migrations[index]
+    if (!expected && row.additive === true && row.version === index + 1) return
     if (row.version !== index + 1 || !expected || expected.version !== row.version || expected.name !== row.name) {
-      throw new MigrationError('unknown', `La base tiene la migración ${row.version} (${row.name}) y la carpeta no`, row.version)
+      throw new MigrationError('unknown', `La base tiene la migración ${row.version} (${row.name}) y la carpeta no${expected ? '' : ', y no está marcada como «solo añade» (dvi:additive)'}`, row.version)
     }
     if (expected.checksum !== row.checksum) {
       throw new MigrationError('checksum', `La migración ${expected.file} cambió después de aplicarse (checksum distinto)`, row.version)
@@ -262,6 +331,8 @@ async function applyHistory(client: pg.Client, schemaName: string, table: Histor
       checksum text NOT NULL CHECK (checksum ~ '^[0-9a-f]{64}$'),
       applied_at timestamptz NOT NULL DEFAULT now(),
       duration_ms integer NOT NULL CHECK (duration_ms >= 0))`)
+  // Con valor por defecto: el migrador de una base anterior sigue escribiendo su fila sin conocerla.
+  if (table === 'migrations') await client.query(`ALTER TABLE ${history} ADD COLUMN IF NOT EXISTS additive boolean NOT NULL DEFAULT false`)
   if (table === BASE_HISTORY) {
     // Como las tablas de la base: solo política de lectura, para que el rol de ejecución no la escriba aunque un migrador
     // anterior (que concede INSERT y UPDATE en todo el esquema) vuelva a pasar. El propietario no está sujeto a ella.
@@ -274,7 +345,7 @@ async function applyHistory(client: pg.Client, schemaName: string, table: Histor
   const result: HistoryResult = { applied: [], alreadyApplied: applied.length }
   const pending = migrations.slice(applied.length)
   // Otra vez aquí: `migrate` puede recibir migraciones que no pasaron por `readMigrations`.
-  for (const migration of pending) checkMigrationSql(migration.file, migration.version, migration.sql)
+  const additive = new Map(pending.map(migration => [migration.version, checkMigrationSql(migration.file, migration.version, migration.sql)]))
   for (const migration of pending) {
     const start = Date.now()
     let transaction = ''
@@ -290,7 +361,9 @@ async function applyHistory(client: pg.Client, schemaName: string, table: Histor
       const still = (await client.query<{ id: string | null }>('SELECT txid_current_if_assigned()::text AS id')).rows[0].id
       if (still !== transaction) throw new MigrationError('failed', `La migración ${migration.file} cerró la transacción del migrador: puede haber quedado aplicada en parte y no está en el historial. Revisa la base a mano`, migration.version)
       const ms = Date.now() - start
-      await client.query(`INSERT INTO ${history}(version, name, checksum, duration_ms) VALUES ($1, $2, $3, $4)`, [migration.version, migration.name, migration.checksum, ms])
+      const row = [migration.version, migration.name, migration.checksum, ms]
+      if (table === 'migrations') await client.query(`INSERT INTO ${history}(version, name, checksum, duration_ms, additive) VALUES ($1, $2, $3, $4, $5)`, [...row, additive.get(migration.version)])
+      else await client.query(`INSERT INTO ${history}(version, name, checksum, duration_ms) VALUES ($1, $2, $3, $4)`, row)
       await client.query('COMMIT')
       result.applied.push({ version: migration.version, name: migration.name, ms })
     } catch (error) {
@@ -305,4 +378,29 @@ async function applyHistory(client: pg.Client, schemaName: string, table: Histor
     }
   }
   return result
+}
+
+export interface MigrationPlan {
+  /** Lo que aplicaría esta versión, en orden. */
+  pending: Migration[]
+  /** Lo aplicado que esta versión no conoce: está marcado como «solo añade», así que puede trabajar con ello. */
+  newer: AppliedMigration[]
+  alreadyApplied: number
+}
+/**
+ * Qué haría `migrate`, sin hacerlo: en una transacción de solo lectura y con el rol de ejecución. Si el historial no casa
+ * con la carpeta, el mismo error que daría migrar.
+ */
+export async function planMigrations(options: { databaseUrl: string; schema: string; migrations: readonly Migration[] }): Promise<MigrationPlan> {
+  const client = new pg.Client({ connectionString: options.databaseUrl, application_name: 'module-migrate-plan' })
+  client.on('error', () => {})
+  await client.connect()
+  try {
+    await client.query('BEGIN READ ONLY')
+    const applied = (await readApplied(client, options.schema)) ?? []
+    checkHistory(applied, options.migrations)
+    return { pending: options.migrations.slice(applied.length), newer: applied.slice(options.migrations.length), alreadyApplied: applied.length }
+  } finally {
+    await client.end().catch(() => {})
+  }
 }

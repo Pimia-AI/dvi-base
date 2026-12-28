@@ -17,7 +17,7 @@ pantallas y lo que pueden preguntar y hacer sus clientes.
 | `src/ui/` | tuyo | Las pantallas, en `/app/…`, hechas con `@dvi-base/kit` |
 | `tests/` | tuyo | Las pruebas del dominio |
 | `.dvi/documentos.yml` | tuyo | Qué documentos de la vertical lee el taller. Trae un ejemplo válido; su forma, en sus comentarios |
-| `src/server/main.ts`, `Dockerfile`, `compose.yaml`, `.mcp.json` | de la plantilla | No los cambies salvo que haga falta y lo sepa la persona que te dirige |
+| `src/server/main.ts`, `Dockerfile`, `compose.yaml`, `deploy/`, `.mcp.json` | de la plantilla | No los cambies salvo que haga falta y lo sepa la persona que te dirige |
 | `@dvi-base/module`, `@dvi-base/kit`, `@dvi-base/pimia-double`, `@dvi-base/dev-host` | **de la base** | **No se tocan.** Si algo falta en la base, se pide (no se copia ni se parchea aquí) |
 
 ## 2. Órdenes
@@ -61,6 +61,12 @@ git ni en ningún otro sitio.
    con ese id es `Conflict` (409). **Edición con `version`:** si no casa, `Conflict`.
 4. **Migraciones:** `migrations/0001_nombre.sql`, sin `BEGIN`/`COMMIT` (la transacción la abre el migrador), sin
    `DELETE` para el rol de ejecución (solo tiene `SELECT, INSERT, UPDATE`). Las tablas van al esquema del módulo.
+   **Si solo añade, márcala:** `-- dvi:additive`, sola en una línea antes de la primera sentencia. Con la marca, si la versión
+   sale mal se puede volver a la imagen anterior sin perder datos; sin ella, la anterior no arranca. Solo añadir es crear
+   tablas, columnas que admiten vacío o traen valor por defecto, e índices que no sean únicos en tablas que ya existían.
+   Borrar, renombrar, cambiar un tipo o rellenar lo que había no lo es, y con la marca el módulo no arranca y dice qué
+   sobra. La marca es una promesa: antes de publicar, pasa las pruebas de la versión anterior sobre las tablas nuevas. Para
+   quitar una columna, primero una versión que ya no la use y, más adelante, otra que la borre.
 5. **Pantallas:** solo con `@dvi-base/kit` y dentro de `<ModuleApp>`; sin colores literales (solo tokens); sin login;
    el token vive en memoria. Se abren dentro del panel de Pimia (contrato embebido); sueltas dicen «Abre este módulo
    desde Pimia».
@@ -74,7 +80,7 @@ git ni en ningún otro sitio.
 ## 4. Cómo se añade…
 
 - **Una tabla:** `migrations/000N_nombre.sql` con `tenant_id`, `company_id`, `id uuid`, `created_by`, `version`, sus
-  `CHECK` y la clave primaria `(tenant_id, company_id, id)`. `npm run up` la aplica; `npm run doctor` comprueba que
+  `CHECK` y la clave primaria `(tenant_id, company_id, id)`, y con la marca `-- dvi:additive`. `npm run up` la aplica; `npm run doctor` comprueba que
   `/api/version` la lista.
 - **Una ruta:** en `routes` de `src/server/api.ts` (`/api/<algo>`, segmentos variables `:id`) y su handler en
   `handlers` con el mismo nombre y un método por cada uno declarado. Si falta o sobra uno, el módulo no arranca.

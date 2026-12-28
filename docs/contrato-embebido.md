@@ -325,12 +325,15 @@ exactamente las cabeceras que hoy reenvía el panel de vet al módulo (`servidor
   La API sigue con `frame-ancestors 'none'` (como hoy `MODULE_HEADERS`, `rutas.ts:33-38`).
 - Sin `X-Frame-Options` en las pantallas (lo sustituye `frame-ancestors`).
 - Abierta suelta (sin anfitrión), la pantalla no pide nada y dice «Abre este módulo desde Pimia».
-- **Qué módulo responde aquí.** `GET /.well-known/pimia-module` contesta `{"module": "<owner>/<key>"}`, la audiencia del
-  token (§4.1), sin token y sin tocar la base. La pone la base con lo que dice `module.json`: el módulo no configura nada.
+- **Qué módulo responde aquí, y qué versión.** `GET /.well-known/pimia-module` contesta
+  `{"module": "<owner>/<key>", "commit": "<40 cifras>"}`, sin token y sin tocar la base. `module` es la audiencia del token
+  (§4.1) y `commit`, el de la imagen que corre (`BUILD_REVISION`), o `null` si no lo lleva. La pone la base: el módulo no
+  configura nada.
   Pimia ERP la lee en la dirección declarada del módulo al «Pasar a producción» y cada vez que se publica una versión con
   la vertical en producción. Si no contesta o dice otro nombre, no publica: una dirección equivocada mandaría el nombre,
-  el correo y la empresa de las personas de los clientes a otro servidor. El proxy del integrador tiene que dejarla pasar.
-  Un módulo hecho con una base anterior a esta ruta contesta 404: se actualiza la base y se vuelve a instalar.
+  el correo y la empresa de las personas de los clientes a otro servidor. Al publicar comprueba también que `commit` es el
+  de la versión que se publica: si no está instalada, tampoco publica. El proxy del integrador tiene que dejarla pasar.
+  Un módulo hecho con una base anterior contesta 404, o no trae `commit`: se actualiza la base y se vuelve a instalar.
 
 ## 10. Versiones
 
