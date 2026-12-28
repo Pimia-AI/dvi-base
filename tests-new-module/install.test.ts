@@ -42,6 +42,22 @@ function image(context: string, digit: string, migrations: Record<string, string
 }
 const freePort = () => new Promise<number>(resolve => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => resolve(port)) }) })
 
+// En un servidor vacío PostgreSQL no está. Con un `docker` de mentira: la de verdad no lo prueba donde la imagen ya está.
+test('install.sh: descarga PostgreSQL si falta, y nunca el módulo', () => {
+  const folder = join(work, 'empty-server'), bin = join(work, 'bin'), calls = join(work, 'calls')
+  mkdirSync(folder); mkdirSync(bin)
+  cpSync(join(REPO, 'template/deploy/install.sh'), join(folder, 'install.sh'))
+  writeFileSync(join(folder, 'compose.yaml'), ''); writeFileSync(join(folder, '.env'), 'MODULE_PORT=1\n')
+  // Contesta la revisión de la imagen, dice que la versión no cambia la base y hace una copia que no está vacía.
+  writeFileSync(join(bin, 'docker'), `#!/bin/sh\necho "$*" >>'${calls}'\ncase "$*" in\n  'image inspect'*) echo ${'a'.repeat(40)} ;;\n  inspect*RestartCount*) echo 9 ;;\n  inspect*) exit 1 ;;\n  *--plan*) echo '{"step":"migrations","status":"ok","pending":[]}' ;;\n  *pg_dump*) echo copia ;;\nesac\n`, { mode: 0o755 })
+  const result = spawnSync('bash', [join(folder, 'install.sh'), 'modulo:v1'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+  assert.equal(result.status, 4, result.stdout + result.stderr) // el módulo de mentira no responde
+  const ups = readFileSync(calls, 'utf8').split('\n').filter(call => / up /.test(call))
+  assert.equal(ups.length, 2, ups.join('\n'))
+  assert.match(ups[0], /--pull missing postgres$/)
+  assert.match(ups[1], /--pull never$/)
+})
+
 test('install.sh: instala, vuelve atrás sin perder datos, avisa antes si no se puede y se recupera de lo que no arranca', { skip: !enabled, timeout: 600_000 }, async () => {
   const context = join(work, 'image'), port = await freePort()
   mkdirSync(context); mkdirSync(dir)

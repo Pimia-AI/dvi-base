@@ -2,7 +2,7 @@
 # Instala una imagen del módulo en el servidor, con copia de la base de datos antes y vuelta a la imagen anterior si algo
 # falla. Va junto a compose.yaml, en /opt/<proyecto>/ (el nombre de la carpeta es el del proyecto de Compose), y sirve
 # igual para la instalación de pruebas y para la de los clientes: instala en la de los clientes la misma imagen que
-# probaste. No descarga ni construye: la imagen ya tiene que estar en el servidor.
+# probaste. La imagen del módulo ya tiene que estar en el servidor (`docker pull`); solo descarga la de PostgreSQL, si falta.
 #
 #   bash install.sh <imagen>                     instala; para volver a la anterior, lo mismo con su imagen
 #   bash install.sh <imagen> --no-way-back       acepta una versión de la que solo se vuelve con la copia
@@ -79,7 +79,8 @@ restore() {
 }
 
 log=$(mktemp); trap 'rm -f "$log"' EXIT
-dc "$image" up -d --wait --no-recreate --no-build --pull never postgres >"$log" 2>&1 || { tail -4 "$log" >&2; stop_with 1 'PostgreSQL no arranca. No se ha cambiado nada.'; }
+# En un servidor nuevo, PostgreSQL no está: se descarga. El módulo, nunca (arranca exactamente la imagen pedida).
+dc "$image" up -d --wait --no-recreate --no-build --pull missing postgres >"$log" 2>&1 || { tail -4 "$log" >&2; stop_with 1 'PostgreSQL no arranca. No se ha cambiado nada.'; }
 
 if [ -n "$restore_from" ]; then
   say "Se para el módulo para volver a la copia $restore_from."

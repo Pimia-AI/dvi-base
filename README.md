@@ -82,7 +82,7 @@ La orden escribe una línea JSON con la clave. Se enseña esa vez y no más: se 
 
 ## Instalar y volver atrás
 
-`template/deploy/install.sh` instala una imagen del módulo en el servidor con copia de la base de datos, comprobación y vuelta automática a la anterior. Se puede volver a la imagen anterior sin perder datos si las migraciones nuevas solo añaden y llevan la marca `-- dvi:additive`; si no, el guion lo avisa antes de tocar nada. La tolerancia va dentro de la imagen a la que se vuelve: vale desde la primera versión hecha con esta base. Cómo se usa, con una instalación de pruebas y otra para los clientes: `template/README.md`; las reglas de las migraciones, `template/AGENTS.md` §3.
+Un servidor vacío se prepara con [`docs/servidor-propio.md`](docs/servidor-propio.md). `template/deploy/install.sh` instala una imagen del módulo en el servidor con copia de la base de datos, comprobación y vuelta automática a la anterior. Se puede volver a la imagen anterior sin perder datos si las migraciones nuevas solo añaden y llevan la marca `-- dvi:additive`; si no, el guion lo avisa antes de tocar nada. La tolerancia va dentro de la imagen a la que se vuelve: vale desde la primera versión hecha con esta base. Cómo se usa, con una instalación de pruebas y otra para los clientes: `template/README.md`; las reglas de las migraciones, `template/AGENTS.md` §3.
 
 Un módulo creado antes copia `template/deploy/install.sh` a su `deploy/` y apunta su `DVI_BASE_REF` a esta base o a una más nueva.
 
