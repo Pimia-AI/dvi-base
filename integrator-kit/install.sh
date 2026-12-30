@@ -132,15 +132,18 @@ KEY_FILE="$STORED" URL="$WORKSHOP_MCP" DATA="$MODULE/.ai/cezar" KIT="$KIT" WORKF
   config.worktreeLifecycle.afterCreate = [PREPARE, ...config.worktreeLifecycle.afterCreate.filter(e => e.id !== PREPARE.id)]
   write(DATA + "/config.json", config, 0o600)
   write(DATA + "/vertical", VERTICAL + "\n", 0o644)
-  for (const f of fs.readdirSync(WORKFLOWS)) write(DATA + "/workflows/" + f, fs.readFileSync(WORKFLOWS + "/" + f, "utf8").replaceAll("__KIT__", KIT), 0o644)'
+  for (const f of fs.readdirSync(WORKFLOWS)) write(DATA + "/workflows/" + f, fs.readFileSync(WORKFLOWS + "/" + f, "utf8").replaceAll("__KIT__", KIT).replaceAll("__VERTICAL__", VERTICAL), 0o644)'
 for w in "$MODULE" "$MODULE"/.ai/cezar/worktrees/*/; do [ ! -f "$w/module.json" ] || "$KIT/bin/prepare-worktree.sh" "$w"; done
 cez projects add "$MODULE" >/dev/null; ok "Proyecto, conexión con el taller, guías del agente, encargos y versiones, y vista previa"
-# Lo general, solo si aquí no había nada: el tono.
-[ $FIRST = 0 ] || CONFIG="$CEZ_DATA/config.json" node -e '
-  const fs = require("fs"), f = process.env.CONFIG, c = JSON.parse(fs.readFileSync(f, "utf8"))
-  c.systemPrompt ??= "Sé breve y explica en palabras los nombres técnicos."
-  fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n")'
-[ $FIRST = 1 ] || ok "Ya la usabas: tus ajustes generales no se tocan"
+# Lo general. El tono, solo si aquí no había nada. Y que las preguntas del agente esperen sin límite: Devia trae 15 minutos y,
+# contestado después, el encargo ni se comprueba ni abre su PR. Si has puesto otra espera, se respeta.
+CONFIG="$CEZ_DATA/config.json" FIRST=$FIRST node -e '
+  const fs = require("fs"), f = process.env.CONFIG, before = fs.readFileSync(f, "utf8"), c = JSON.parse(before)
+  if (process.env.FIRST === "1") c.systemPrompt ??= "Sé breve y explica en palabras los nombres técnicos."
+  if ((c.resources?.idleTimeoutMinutes ?? 15) === 15) c.resources = { ...c.resources, idleTimeoutMinutes: 0 }
+  const after = JSON.stringify(c, null, 2) + "\n"
+  if (after !== before) fs.writeFileSync(f, after)'
+[ $FIRST = 1 ] || ok "Ya la usabas: tus ajustes generales se quedan, y las preguntas del agente esperan sin límite si no habías puesto otra cosa"
 
 step "6/6  Comprobación"
 (cd "$MODULE" && "$KIT/bin/check-module.sh" | sed 's/^/  /') || die "El módulo no pasa sus comprobaciones. Devia está instalada, pero míralo antes de empezar."
