@@ -1,0 +1,23 @@
+# Se llama como el flujo de serie de Devia para ocupar su sitio: es el que sale elegido en un encargo nuevo.
+name: quick-task
+description: Un cambio en el módulo, de principio a fin. Lo programa el agente, se comprueba y queda un PR para que lo revises.
+steps:
+  - id: implement
+    name: Programar el cambio
+    prompt: |
+      {{task}}
+
+      ---
+      Reglas de este encargo:
+      - Lee antes el AGENTS.md del módulo y, de las guías «pimia-…» que tienes instaladas, las que traten de lo que te piden. El código va en inglés; pantallas, comentarios y mensajes, en español.
+      - Todo cambio de comportamiento lleva su prueba. Compruébalo todo con "__KIT__/bin/check-module.sh", desde la raíz.
+      - Haz commit en esta rama, con el mensaje en español. No subas nada ni abras el PR: lo hace el último paso.
+      - Deja en "$CEZ_ARTIFACTS_DIR" dos ficheros: pr-title.txt (una línea) y pr.md (qué cambia, cómo probarlo y qué no has podido comprobar), en español.
+      - Si solo era una pregunta y no has cambiado nada, contesta y ya está: ni commit ni ficheros.
+  - id: check
+    name: Comprobar tipos, pruebas, base de datos y pantallas
+    command: '"__KIT__/bin/check-module.sh"'
+    onFail: { retry: implement, max: 2 }
+  - id: open-pr
+    name: Abrir el PR
+    command: '"__KIT__/bin/open-pr.sh"'

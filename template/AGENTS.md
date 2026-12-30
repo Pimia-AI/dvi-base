@@ -22,6 +22,8 @@ pantallas y lo que pueden preguntar y hacer sus clientes.
 
 ## 2. Órdenes
 
+Estas órdenes funcionan con el módulo dentro de una copia de dvi-base (`examples/__KEY__`). En su propio repositorio no, porque buscan los paquetes de la base: ahí se comprueba y se ve con las órdenes del kit del integrador, que están en las guías `pimia-module` y `pimia-screens`.
+
 Desde esta carpeta (solo hacen falta Node 24 y Docker; sin preguntas y con una línea JSON por paso):
 
 | Orden | Qué hace |
@@ -102,8 +104,9 @@ git ni en ningún otro sitio.
       y nunca la del cliente. La conexión llega con `app_connection` y también con un teléfono verificado.
     - `customer`: lo que el negocio tenía apuntado de ese cliente. Recibe además `customer`, la referencia del cliente
       identificado, y nunca la de la conexión.
-  - `run`: lee y devuelve un objeto JSON, de 64 KB como mucho. Corre en una transacción de solo lectura y **filtra
-    siempre por `scope.tenantId` y `scope.companyId`**: el ámbito es el de la clave.
+  - `run`: lee y devuelve un objeto JSON, de unos 30 KB como mucho (el mensaje lleva la respuesta dos veces y su tope son
+    64 KB). Corre en una transacción de solo lectura y **filtra siempre por `scope.tenantId` y `scope.companyId`**: el
+    ámbito es el de la clave.
 
   Si falta la identidad que pide la consulta, la base contesta `{"identified": false}` sin ejecutarla.
 
@@ -158,7 +161,7 @@ git ni en ningún otro sitio.
       const { rowCount } = await db.query('INSERT INTO bookings (tenant_id, company_id, slot, phone) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
         [scope.tenantId, scope.companyId, args.slot, phone])
       if (!rowCount) throw new OperationRefused('slot_taken', 'That slot is no longer free: offer another one.')
-      return { terms: `Booking on ${args.slot}.`, result: { slot: args.slot } }
+      return { terms: `Reserva para el ${args.slot}.`, result: { slot: args.slot } }
     },
   }]
   ```

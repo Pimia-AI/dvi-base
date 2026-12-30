@@ -1,0 +1,6 @@
+name: version
+description: Saca la versión siguiente de lo que ya está en main y espera a que quede registrada en el taller y en Pimia. No gasta agente ni instala nada.
+steps:
+  - id: release
+    name: Sacar la versión y esperar a que se registre
+    command: '"__KIT__/bin/release.sh"'

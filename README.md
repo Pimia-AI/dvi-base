@@ -11,6 +11,8 @@ Base mínima de un **módulo de Pimia ERP**. Da a cualquier vertical de negocio 
 
 Así, quien construye la vertical (el integrador y su agente) escribe solo el dominio.
 
+**Si eres integrador y tienes un Mac, [`integrator-kit`](integrator-kit/README.md) lo prepara todo:** Devia, el programa con el que le encargas el trabajo a tu agente, conectada al taller, y el módulo de tu vertical.
+
 **Si eres el agente de un integrador y te han pedido un módulo, empieza por [`docs/guia-del-agente.md`](docs/guia-del-agente.md).** Las reglas para quien trabaja en la base están en [`AGENTS.md`](AGENTS.md). El contrato entre el módulo, Pimia ERP y el panel que lo embebe está en [`docs/contrato-embebido.md`](docs/contrato-embebido.md), y el de la entrada de clientes, en [`docs/entrada-de-clientes.md`](docs/entrada-de-clientes.md).
 
 ## Arranque rápido
