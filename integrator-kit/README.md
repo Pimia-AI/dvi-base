@@ -45,6 +45,10 @@ La aplicación va con firma local, sin cuenta de desarrollador de Apple. El kit 
 
 ## Lo que hay que saber
 
+El trabajo se encarga en Devia. Lo que se define en el taller (requisitos y decisiones) lo lee el agente al empezar cada encargo.
+
+Si el agente pregunta algo, espera sin límite mientras Devia siga abierta; cerrar la ventana no la cierra. Si sales de ella (⌘Q) o apagas el Mac con una pregunta pendiente, podrás contestarla, pero ese encargo ya no se comprueba ni abre su PR. La espera se cambia en Ajustes, en «Cierre por inactividad de las sesiones en espera» (0 es sin límite); el instalador respeta la que pongas, salvo 15 minutos, que es la que trae Devia.
+
 El agente trabaja con tu usuario y puede ejecutar cualquier orden, como cualquier agente de programación.
 
 **Pendiente:** Windows y Linux, y desinstalar.

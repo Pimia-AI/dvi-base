@@ -9,6 +9,7 @@ steps:
 
       ---
       Reglas de este encargo:
+      - Antes de empezar, mira qué hay acordado en el taller: herramienta «retomar» de «dvi», con la vertical «__VERTICAL__». Los requisitos y las decisiones vienen en «definicion». Haz solo lo que pide este encargo, sin contradecirlos; si choca con alguno, pregunta antes de programar. Si no hay nada acordado, sigue. Si el taller no contesta, sigue también y dilo en el PR.
       - Lee antes el AGENTS.md del módulo y, de las guías «pimia-…» que tienes instaladas, las que traten de lo que te piden. El código va en inglés; pantallas, comentarios y mensajes, en español.
       - Todo cambio de comportamiento lleva su prueba. Compruébalo todo con "__KIT__/bin/check-module.sh", desde la raíz.
       - Haz commit en esta rama, con el mensaje en español. No subas nada ni abras el PR: lo hace el último paso.
