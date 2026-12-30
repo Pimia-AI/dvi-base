@@ -16,7 +16,7 @@ export const routes = [
 ] as const satisfies readonly RouteDef[]
 
 const deps = createModuleDeps(manifest)
-/** Ver notas pide `notes:read`; crearlas o editarlas, `notes:write` (los da Pimia ERP por rol en el token de módulo). */
+/** Ver notas pide `notes:read`; crearlas o editarlas, `notes:write` (Pimia ERP los da los dos a todas las personas de la empresa, en el token de módulo). */
 const READ = { scope: 'notes:read' }, WRITE = { scope: 'notes:write' }
 const repository = (session: ModuleSession) => new NotesRepository(modulePool(), scopeOf(session))
 const notFound = () => new ModuleHttpError(404, 'not_found', 'No existe esa nota en esta empresa.')

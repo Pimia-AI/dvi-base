@@ -15,7 +15,7 @@ export interface Manifest {
   key: string
   name: string
   schema: string
-  /** Los permisos propios del módulo (`notes:read`, `notes:write`). Pimia ERP los da por rol en el token de módulo. */
+  /** Los permisos propios del módulo (`notes:read`, `notes:write`). Pimia ERP los da todos a todas las personas de la empresa, en el token de módulo: si solo unas pueden, lo guarda el módulo. */
   scopes?: string[]
   ui?: { screens: Screen[] }
   needs_from_pimia?: { operation: string; scope: string }[]
