@@ -16,7 +16,10 @@ fakeapp() { mkdir -p "$ROOT/$1/apps/Devia.app/Contents/MacOS"; defaults write "$
 
 # El primero, descargándola de verdad, de un servidor en este mismo Mac.
 node -e 'const fs=require("fs"),[dir,port]=process.argv.slice(1),s=require("http").createServer((q,r)=>fs.createReadStream(dir+"/"+q.url.slice(1)).on("error",()=>{r.statusCode=404;r.end()}).pipe(r)).listen(0,"127.0.0.1",()=>fs.writeFileSync(port,String(s.address().port)))' "$FILES" "$ROOT/port" & WEB=$!
-trap 'kill $WEB 2>/dev/null || true; rm -rf "$ROOT"' EXIT; until [ -s "$ROOT/port" ]; do sleep 0.1; done
+# Las de prueba no se quedan en la lista de macOS: atenderían los enlaces en lugar de la de verdad.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister; forget() { for a in "$ROOT"/*/apps/Devia.app; do "$LSREGISTER" -u "$a" 2>/dev/null || true; done; }
+links() { "$LSREGISTER" -dump Bundle | awk -v app="$(cd "$ROOT/$1/apps" && pwd -P)/Devia.app " '/^path: /{mine=index($0,app)} mine&&/^claimed schemes:.*devia:/{found=1} END{exit !found}'; }
+trap 'kill $WEB 2>/dev/null || true; forget; rm -rf "$ROOT"' EXIT; until [ -s "$ROOT/port" ]; do sleep 0.1; done
 FROM= URL="http://127.0.0.1:$(cat "$ROOT/port")" run nuevo || { cat "$ROOT/nuevo/out"; fail "Mac sin nada"; }
 [ "$(current nuevo)" = "$DEVIA_ENGINE" ] && [ "$(app nuevo)" = "$DEVIA_APP" ] && tail -1 "$ROOT/nuevo/out" | grep -q "^motor: ." || { cat "$ROOT/nuevo/out"; fail "no quedó instalada"; }
 [ -z "$(ls -A "$ROOT/nuevo/data/versions" | grep staging)" ] || fail "dejó restos"; echo "Mac sin nada, descargándola: bien"
@@ -24,8 +27,9 @@ FROM=/no/existe run nuevo && grep -q "motor ya estaba al día" "$ROOT/nuevo/out"
 
 # El motor de verdad ya está probado arriba: se enlaza, para no instalarlo otra vez.
 reuse() { mkdir -p "$ROOT/$1/data/versions"; cp -Rc "$ROOT/nuevo/data/versions/$DEVIA_ENGINE" "$ROOT/$1/data/versions/$DEVIA_ENGINE"; }
-reuse vieja; fake vieja 0.20.0+pimia.2; fakeapp vieja 0.1.19.1; echo '{"mio":1}' > "$ROOT/vieja/data/config.json"; run vieja || { cat "$ROOT/vieja/out"; fail "sobre una Devia vieja"; }
+reuse vieja; fake vieja 0.20.0+pimia.2; fakeapp vieja 0.1.19.1; "$LSREGISTER" -f "$ROOT/vieja/apps/Devia.app" 2>/dev/null || true; echo '{"mio":1}' > "$ROOT/vieja/data/config.json"; run vieja || { cat "$ROOT/vieja/out"; fail "sobre una Devia vieja"; }
 [ "$(current vieja)" = "$DEVIA_ENGINE" ] && [ "$(app vieja)" = "$DEVIA_APP" ] && [ -d "$ROOT/vieja/data/versions/0.20.0+pimia.2" ] && [ "$(cat "$ROOT/vieja/data/config.json")" = '{"mio":1}' ] && grep -q "0.20.0+pimia.2, sigue en el menú" "$ROOT/vieja/out" || fail "no la puso al día"; echo "una Devia vieja se pone al día, con sus ajustes y la de antes a mano: bien"
+links vieja || fail "macOS no sabe que la nueva abre los enlaces devia://"; echo "y macOS sabe que la nueva abre los enlaces devia://: bien"
 fake nueva 0.20.0+pimia.99; fakeapp nueva 0.1.19.99; FROM=/no/existe run nueva || { cat "$ROOT/nueva/out"; fail "sobre una más nueva"; }
 [ "$(current nueva)" = 0.20.0+pimia.99 ] && [ "$(app nueva)" = 0.1.19.99 ] || fail "la bajó de versión"; echo "una más nueva se queda: bien"
 fake abierta 0.20.0+pimia.99; fakeapp abierta 0.1.19.1; printf '#!/bin/bash\nsleep 60 & wait\n' > "$ROOT/abierta/apps/Devia.app/Contents/MacOS/devia"; chmod +x "$ROOT/abierta/apps/Devia.app/Contents/MacOS/devia"; "$ROOT/abierta/apps/Devia.app/Contents/MacOS/devia" & P=$!; sleep 0.5
