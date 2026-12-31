@@ -11,6 +11,7 @@ get() { # get <fichero> <suma>  →  lo deja en $T, comprobado
 at_least() { # at_least <versión> <mínima>, comparando sus números
   node -e 'const [a,b]=process.argv.slice(1).map(v=>v.match(/\d+/g).map(Number));for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]??0)-(b[i]??0);if(d)process.exit(d>0?0:1)}' "$1" "$2"
 }
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 is_open() { pgrep -aqf "$1/Contents/MacOS/"; } # con -a, también si esto se ha lanzado desde ella
 cez() { node "$VERSIONS/current/$ENTRY" "$@"; }
 
@@ -43,5 +44,7 @@ install_devia() {
     rm -rf "$APPS/.Devia-kit.app"; ditto "$T/app/Devia.app" "$APPS/.Devia-kit.app"; rm -rf "$APP"; mv "$APPS/.Devia-kit.app" "$APP"
     ok "Aplicación $DEVIA_APP en $APPS"
   fi
+  # Al cambiar una aplicación por otra, macOS sigue con lo que sabía de la anterior: sin esto, los enlaces devia:// de la web no la abrirían.
+  "$LSREGISTER" -f "$APP" 2>/dev/null || true
   OPEN=0; ! is_open "$APP" || OPEN=1
 }

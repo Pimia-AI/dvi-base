@@ -3,7 +3,7 @@
 #   tests/simulate-new-vertical.sh <carpeta con devia-engine.tgz y devia-mac.zip>
 # Comprueba la espera del permiso, un corte a medias y que se pueda repetir.
 set -euo pipefail
-DEVIA_DIR="$(cd "${1:?Falta la carpeta con Devia: pimia/dist/release de su repositorio}" && pwd)"; HERE="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; mkdir -p "$T/bin" "$T/hub" "$T/home" "$T/cezar" "$T/apps"
+DEVIA_DIR="$(cd "${1:?Falta la carpeta con Devia: pimia/dist/release de su repositorio}" && pwd)"; HERE="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$T/apps/Devia.app" 2>/dev/null || true; rm -rf "$T"' EXIT; mkdir -p "$T/bin" "$T/hub" "$T/home" "$T/cezar" "$T/apps"
 REAL_CURL="$(command -v curl)"; REAL_HOME="$HOME"; echo clave-simulada > "$T/access"; echo 0 > "$T/links"
 cat > "$T/bin/gh" <<S
 #!/bin/bash
