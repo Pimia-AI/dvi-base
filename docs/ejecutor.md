@@ -17,9 +17,9 @@ Eres el agente del integrador. Las órdenes las ejecutas tú; la persona solo ha
 
 ## 1. Lo que le pides a la persona
 
-Dale el enlace `https://dvi.taskai.work/verticales/<clave de la vertical>/donde-corre/ejecutor` y dile:
+Dale el enlace `https://dvi.taskai.work/verticales/<clave de la vertical>/donde-corre/ejecutor` (allí el ejecutor se llama «el instalador») y dile:
 
-1. que pulse «Instalar el ejecutor en un servidor», ponga un nombre y «Crear»;
+1. que pulse «Poner el instalador en un servidor», elija el destino, ponga el nombre del servidor, escriba para qué es y pulse «Crear»;
 2. que pulse **«Descargar»**. La clave se enseña una sola vez y queda en su carpeta de descargas, en un fichero que acaba en `.dvi-token`. No se pega en el chat.
 
 ## 2. Móntalo
@@ -75,8 +75,8 @@ Si tienes varios módulos de pruebas en el servidor, cada uno lleva el suyo, con
 
 | Lo que ves | Qué haces |
 | --- | --- |
-| `El taller no acepta esa clave` | Está caducada, retirada o sustituida por otra más nueva. Que la persona pida una «Clave nueva» |
-| `no es una clave del ejecutor` | El fichero es otro. El bueno acaba en `.dvi-token` y sale de «Ejecutor del servidor», no de «Acceso del agente» |
+| `El taller no acepta esa clave` | Está caducada, retirada o sustituida por otra más nueva. Que la persona pida una «Clave nueva» en «Servidores», en el apartado «Instalador». Si no le sale, que cree otro instalador (paso 1) |
+| `no es una clave del ejecutor` | El fichero es otro. El bueno acaba en `.dvi-token` y sale de «Servidores», en el apartado «Instalador», no de «Acceso de tu agente» |
 | `El ejecutor no puede descargar la imagen` | El token de GitHub ha caducado o no tiene `read:packages`: paso 4 de [Tu servidor desde cero](servidor-propio.md) |
 | `El módulo no está en marcha` | Instálalo antes a mano, o mira `docker logs <proyecto>-module-1` |
 | `ya hay un ejecutor montado a mano` | Es de antes de este instalador. No lo toques sin acordarlo con la persona |

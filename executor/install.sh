@@ -57,7 +57,7 @@ if [ "$action" = remove ]; then
     userdel "$ACCOUNT"
   fi
   say "Ejecutor de $project quitado. El módulo sigue en marcha y sus copias siguen en $folder/backups."
-  say 'Falta retirarlo en el taller, en «Ejecutor del servidor»: así su clave deja de valer.'
+  say 'Falta retirarlo en el taller, en «Servidores», en «Ver el instalador»: así su clave deja de valer.'
   exit 0
 fi
 
@@ -89,9 +89,9 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 if [ "$action" = key ]; then
   [ ! -t 0 ] || stop_with 2 'La clave se pasa por la entrada estándar, desde el fichero descargado: … --key-from-stdin < <fichero>'
   head -c 4096 | tr -d '\r\n' >"$work/key"
-  grep -Eqx 'dvi_p_[A-Za-z0-9_-]{20,}' "$work/key" || stop_with 2 'Lo que ha llegado no es una clave del ejecutor. Es el fichero .dvi-token que se descarga del taller, en «Ejecutor del servidor».'
+  grep -Eqx 'dvi_p_[A-Za-z0-9_-]{20,}' "$work/key" || stop_with 2 'Lo que ha llegado no es una clave del ejecutor. Es el fichero .dvi-token que se descarga del taller, en «Servidores», en el apartado «Instalador».'
 elif [ ! -f "$settings/token" ]; then
-  stop_with 2 "Falta la clave. La persona la descarga del taller, en «Ejecutor del servidor», y entra así: bash install.sh $project --key-from-stdin < <fichero>"
+  stop_with 2 "Falta la clave. La persona la descarga del taller, en «Servidores», en el apartado «Instalador», y entra así: bash install.sh $project --key-from-stdin < <fichero>"
 fi
 
 # ---- El usuario y el programa. Todo lo que ejecuta es de root: quien pueda cambiarlo controla Docker, que equivale a root.
@@ -168,7 +168,7 @@ configuration "$token" >"$work/check.json"
 install -m 0640 -o root -g "$ACCOUNT" "$work/check.json" "$settings/check.json"
 if ! as_executor "$APP/node" "$APP/dvi-executor.mjs" --config "$settings/check.json" --check >"$work/check" 2>"$work/error"; then
   rm -f "$settings/check.json" "$settings/token.new"
-  if grep -q 'DVI 401' "$work/error"; then stop_with 1 'El taller no acepta esa clave: caducada, retirada o ya sustituida por otra. Pide una «Clave nueva» en «Ejecutor del servidor».'; fi
+  if grep -q 'DVI 401' "$work/error"; then stop_with 1 'El taller no acepta esa clave: caducada, retirada o ya sustituida por otra. Pide una «Clave nueva» en «Servidores», en el apartado «Instalador»; si no sale, hay que crear otro instalador.'; fi
   cat "$work/error" >&2; stop_with 1 "No se ha podido comprobar la clave con el taller ($DVI_URL)."
 fi
 rm -f "$settings/check.json"

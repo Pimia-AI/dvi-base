@@ -33,7 +33,7 @@ Para trabajar en la base: `npm install`, `npm test` (pruebas unitarias), `npm ru
 
 ## Una vertical de módulo, paso a paso
 
-1. **Crear el módulo** desde la plantilla: `npm run new-module -- <clave> --owner <nombre de integrador en Pimia> --name "Nombre visible"`. El nombre de integrador lo ve la persona en el taller, en Cuenta → «Tu cuenta de Pimia». Queda en `examples/<clave>`, con:
+1. **Crear el módulo** desde la plantilla: `npm run new-module -- <clave> --owner <nombre de integrador en Pimia> --name "Nombre visible"`. El nombre de integrador lo ve la persona en el taller, en Mi cuenta → Conexiones → «Tu cuenta de Pimia». Queda en `examples/<clave>`, con:
    - `module.json`: dueño, clave, esquema y ámbitos;
    - `migrations/` y `seeds/`;
    - las pantallas, en `src/ui`;

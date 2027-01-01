@@ -329,7 +329,7 @@ function acquireLock(diaryFile) {
 function listMigrations(dir) {
   return readdirSync(dir).filter((f) => /^[0-9]{4}_[a-z0-9][a-z0-9_-]{0,62}\.sql$/.test(f)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
 }
-var KEY_REJECTED = "el taller no acepta la clave de este ejecutor (caducada, cambiada o retirada): no se recogen entregas. Pide una \xABClave nueva\xBB en \xABEjecutor del servidor\xBB y ponla en token_file; no hace falta reiniciar";
+var KEY_REJECTED = "el taller no acepta la clave de este ejecutor (caducada, cambiada o retirada): no se recogen entregas. Pide una \xABClave nueva\xBB en \xABServidores\xBB, en \xABVer el instalador\xBB, y ponla en token_file; no hace falta reiniciar";
 var Executor = class {
   constructor(cfg, dvi, diary, log = (m) => console.log(m), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), opts = {}) {
     this.cfg = cfg;

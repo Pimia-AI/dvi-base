@@ -12,11 +12,11 @@ npm run image    # imagen de producción
 
 ## El dueño del módulo: `owner` en `module.json`
 
-`owner` es el **nombre de integrador en Pimia** de quien publica el módulo. La persona lo ve en el taller, en **Cuenta →
-«Tu cuenta de Pimia» → «Nombre de integrador en Pimia»**; con el taller enlazado a la cuenta de Pimia es también el nombre
-del integrador en el taller. Se pone al crear el módulo (`npm run new-module -- <clave> --owner <nombre de integrador>`)
-o se cambia aquí antes de la primera versión. El valor por defecto, `dvi-base`, solo vale para el doble de Pimia del
-arranque local. Con `key`, forma la audiencia del token de módulo (`<owner>/<key>`): si `owner` no es el nombre de
+`owner` es el **nombre de integrador en Pimia** de quien publica el módulo. La persona lo ve en el taller, en **Mi cuenta →
+Conexiones → «Tu cuenta de Pimia» → «Nombre de integrador en Pimia»**; con el taller enlazado a la cuenta de Pimia es
+también el nombre del integrador en el taller. Se pone al crear el módulo
+(`npm run new-module -- <clave> --owner <nombre de integrador>`) o se cambia aquí antes de la primera versión. El valor por
+defecto, `dvi-base`, solo vale para el doble de Pimia del arranque local. Con `key`, forma la audiencia del token de módulo (`<owner>/<key>`): si `owner` no es el nombre de
 integrador de la cuenta, Pimia no registra el módulo y hace falta otra versión con el `module.json` corregido.
 
 ## La imagen de producción, por CI (cuando este módulo es la raíz de su repositorio)

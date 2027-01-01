@@ -31,7 +31,7 @@ La persona ya ha creado la vertical en el taller. Necesitas una clave suya, que 
 
 4. Llama a `whoami`. Mira tres cosas:
    - que la vertical salga en `verticals[]`. Si no sale, dale a la persona `https://dvi.taskai.work/verticales/<clave>/conectar-agente`: elige qué clave es el agente y cuál el verificador, y pulsa «Dar acceso durante 30 días»;
-   - `principal.integrator.pimia_integrator_name`: es el **nombre de integrador en Pimia**, que necesitas en el paso 2. Si es `null`, pídeselo a la persona: lo ve en el taller, en Cuenta → «Tu cuenta de Pimia»;
+   - `principal.integrator.pimia_integrator_name`: es el **nombre de integrador en Pimia**, que necesitas en el paso 2. Si es `null` y la vertical sí sale, el taller no está enlazado con Pimia: que una persona propietaria pulse «Enlazar con tu cuenta de Pimia» en Mi cuenta → Conexiones → «Tu cuenta de Pimia». Ahí mismo se ve después;
    - el aviso `no_work_environment`: es normal al empezar. Aún no hay repositorio, y **lo vinculas tú** en el paso 4, cuando la persona haya dado acceso al repositorio en el paso 3.
 
 ## 2. Crea el módulo

@@ -39,7 +39,7 @@ El número de versión del taller puede no ser el de la etiqueta. Casa siempre p
 | `executor_deployment` | Quien diga `waiting_on` | En cola: espera uno o dos minutos y mira `get_module_deployments`. Falló: apartado 5; esperar no lo arregla. Sin ejecutor: la persona crea su clave en `/verticales/<clave>/donde-corre/ejecutor` y tú lo montas (apartado 3) |
 | `observed_in_development` | Tú | `observe_delivery`, con el `entrega_id` de `destinations[].last_delivered` |
 | `evidence_reviewed` | Tú y otro agente | `publicar_resultado`, con el cuerpo del paso 7 de la guía del agente; después, el verificador llama a `atestar` con **su** clave |
-| `person_validation` | La persona | Su `person_url`, o `/verticales/<clave>`, en «Dónde corre esta vertical» |
+| `person_validation` | La persona | Su `person_url`, o `/verticales/<clave>/probar`, en «La versión nueva»: que pulse «Funciona, la doy por buena» o «No funciona» |
 
 Las pantallas cuelgan de `https://dvi.taskai.work`. A la persona dale el enlace entero, qué pulsar y qué mirar. Nunca órdenes de terminal.
 
@@ -84,7 +84,7 @@ Busca el texto exacto en «Si algo falla» de los tres documentos. Lo que más s
 - **El registro falla.** `last_attempt.retryable` dice si basta con reintentar. Con `erp_module_owner_mismatch`, `module_used_by_other_vertical` o `module_in_production` no basta: se corrige `owner` o `key` en `module.json`, en un PR, y hace falta otra versión.
 - **Autorizada y no se instala.** Mira antes `get_module_deployments`: `last_delivered.waiting_reason`, y `attention` en `executor_key` y en `registry_credentials[]`, dicen si han caducado la clave del ejecutor o el permiso de GitHub. La persona los crea de nuevo y tú los pones (`ejecutor.md`, «Después»). Si no es eso, en el servidor, `journalctl -u dvi-executor@<proyecto> -n 30`.
 - **La instalación falló.** Mira el número de salida en `ejecutor.md`. Con 1, 2 o 3 sigue la versión anterior; con 4, el módulo está parado y es lo primero. No se repite sola: la persona anula la entrega y se autoriza otra.
-- **La versión no arrancó.** El motivo está en la salida de `install.sh`. Si la instaló el ejecutor, pide a la persona que te copie el «Registro del último despliegue» de `/verticales/<clave>/donde-corre/ejecutor`. `docker logs --tail 50 <proyecto>-module-1` solo sirve con salida 4: con 1, ahí ya está la versión anterior. Sus migraciones pueden haberse aplicado: corrige en otra migración, no edites esa.
+- **La versión no arrancó.** El motivo está en la salida de `install.sh`. Si la instaló el ejecutor, pide a la persona que te copie el «Registro de la última instalación (saneado)» de `/verticales/<clave>/donde-corre/ejecutor`. `docker logs --tail 50 <proyecto>-module-1` solo sirve con salida 4: con 1, ahí ya está la versión anterior. Sus migraciones pueden haberse aplicado: corrige en otra migración, no edites esa.
 - **Está en el menú y no abre.** `curl -s -o /dev/null -D - https://<dirección>/app/<pantalla>`: `frame-ancestors` tiene que llevar `https://panel.taskai.work`. Sale de `PIMIA_HOST_ORIGINS`, en el `.env` del servidor.
 
 ## 6. Volver a la versión anterior
