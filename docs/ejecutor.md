@@ -39,7 +39,7 @@ Al final dice `Ejecutor en marcha`, con el nombre que puso la persona y la verti
 
 ## 3. Compruébalo con una versión
 
-1. Llama a `retomar`: en `module_cycle` ya no tiene que faltar el ejecutor.
+1. Llama a `retomar`: `executor_deployment` sigue en `module_cycle` hasta que se instale una versión, pero ahora te espera a ti y ya no dice que falte el ejecutor.
 2. La versión tiene que estar autorizada para el entorno de desarrollo. Si la persona activó que cada versión se entregue sola, la autorizas tú con `authorize_delivery_by_policy`. Si no, o si te responde `409`, dale `https://dvi.taskai.work/verticales/<clave>/aplicaciones`.
 3. En un minuto, míralo en `get_module_deployments`, y en el servidor con `journalctl -u dvi-executor@<proyecto> -n 20`.
 
@@ -57,6 +57,8 @@ La primera vez puede ser la misma versión que ya instalaste a mano: la vuelve a
 | 4 | El módulo está parado | Mira el servidor ya: el mensaje dice dónde está la copia |
 
 Una entrega que falla no se repite sola. Cuando esté resuelto, la persona la anula y se autoriza otra.
+
+**Si el taller no sabe cómo acabó** (por ejemplo, porque el servidor se reinició a mitad), esa entrega todavía no se puede anular y el ejecutor no instala nada más. Mira en el servidor qué versión corre y que no haya ninguna instalación en marcha, y dale a la persona `https://dvi.taskai.work/verticales/<clave>/probar`. Si no se instaló, que pulse «No se puso»; después la anula y se autoriza otra. Si sí, que abra «Lo he mirado y sí quedó puesta» y pulse «Quedó puesta».
 
 ## Después
 

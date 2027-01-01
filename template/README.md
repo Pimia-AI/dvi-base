@@ -42,7 +42,7 @@ Opcionales: la variable `DVI_URL` (la URL de la API del DVI terminada en `/v1`; 
 y `DVI_ENTREGABLE_ID`, solo si el DVI responde que el repositorio sirve a más de un entregable (`409 ci_target_ambiguous`).
 Un repositorio que ya tiene el secreto `DVI_CI_TOKEN` (un principal del DVI con `leer` y `publicar` sobre la vertical)
 sigue con esa vía, con las variables `DVI_VERTICAL` y `DVI_ENTREGABLE_ID`, como antes. En el servidor, la lectura del
-registro es el token personal del integrador (su `docker login ghcr.io`, con caducidad; ver la receta del servidor del DVI).
+registro es el token personal del integrador (su `docker login ghcr.io`, con caducidad; ver `docs/servidor-propio.md` de dvi-base, paso 4).
 
 El `.env` del servidor sale de [`.env.example`](.env.example). `PIMIA_HOST_ORIGINS` es la **lista exacta** de anfitriones
 que pueden embeber las pantallas, separados por comas: el panel de Pimia del entorno y, cuando exista, la app de tu
@@ -97,10 +97,10 @@ clientes y no se borran solas: guárdalas o bórralas tú.
 ## La carpeta `.dvi/`
 
 Solo se versiona `.dvi/documentos.yml`, la convención con la que el taller lee los documentos de la vertical (entrevistas,
-requisitos…). La plantilla trae un ejemplo válido, con la forma explicada en sus comentarios: adáptalo a tus carpetas. Dos
-errores que el taller no avisa: `ficheros` es **un** patrón entre comillas (`ficheros: "*.md"`; con `["*.md"]` no casa
-con nada y la entrada no lista ningún documento), y `excluir` lleva nombres exactos (un patrón no excluye nada). Lo demás de `.dvi/` es local y git lo ignora: ahí guarda
-`npm run up` las contraseñas de `.dvi/local.env`.
+requisitos…). La plantilla trae un ejemplo válido, con la forma explicada en sus comentarios: adáptalo a tus carpetas.
+`ficheros` es **un** patrón entre comillas (`ficheros: "*.md"`); con una lista (`["*.md"]`) el taller da error y no lee
+ninguno de los documentos declarados. Lo que no avisa es `excluir`: lleva nombres exactos, y un patrón no excluye nada. Lo
+demás de `.dvi/` es local y git lo ignora: ahí guarda `npm run up` las contraseñas de `.dvi/local.env`.
 
 ## La clave de la entrada de clientes, en el servidor
 
