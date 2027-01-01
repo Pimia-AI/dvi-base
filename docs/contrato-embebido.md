@@ -305,7 +305,7 @@ exactamente las cabeceras que hoy reenvía el panel de vet al módulo (`servidor
 | --- | --- | --- |
 | `401 unauthorized`, `token_expired`, `token_revoked`, `wrong_audience` | Nada: pide sesión | Si no puede dar sesión, manda a iniciar sesión en Pimia |
 | `403 insufficient_scope` | «Esta parte todavía no está disponible» en la propia pantalla | Nada |
-| `403 not_in_plan` | «Esta parte no está en tu plan» | El panel quita la pantalla y pone en su lugar «Notas ha tenido un problema», con Reintentar |
+| `403 not_in_plan` | «Esta parte no está en tu plan» | El panel quita la pantalla y pone en su lugar su propia frase |
 | `403 forbidden`, `tenant_mismatch`; `company_required`, `tenant_required` | «No tienes acceso con esta empresa», «Esta pantalla es de otra empresa»; «Falta la empresa» | Lo mismo que con `not_in_plan` |
 | `503 pimia_unavailable`, `unavailable` | «No se pudo comprobar tu sesión», «Esta parte no está disponible ahora mismo»; y Reintentar | Nada |
 | `409 conflict`, `422 validation` | En la propia pantalla (campo a campo en 422) | Nada |

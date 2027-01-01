@@ -109,7 +109,7 @@ test('sin token, 401 en JSON sin salir a la red; al handler solo le llegan las c
     for (const [method, body] of [['GET', undefined], ['POST', JSON.stringify({ id, title: 'Nota' })]] as const) {
       const reply = await call(port, method, '/api/notes', { company: '1', 'content-type': 'application/json' }, body)
       assert.equal(reply.status, 401, method); assert.equal(reply.headers['www-authenticate'], 'Bearer', method)
-      assert.deepEqual(JSON.parse(reply.body), { error: 'unauthorized', message: 'No se pudo comprobar tu sesión. Vuelve a abrir esta pantalla desde el menú.' })
+      assert.deepEqual(JSON.parse(reply.body), { error: 'unauthorized', message: 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.' })
       moduleHeaders(reply, method)
     }
     assert.equal(calls, 0, 'sin token no se llama a Pimia')

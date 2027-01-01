@@ -27,7 +27,7 @@ test('los fallos de sesión salen como JSON con su código y sin interioridades'
   const unauthorized = await withModule(request(), deps({ error: new ModuleAuthError(401, 'unauthorized') }), async () => json({}))
   assert.equal(unauthorized.status, 401)
   assert.equal(unauthorized.headers.get('www-authenticate'), 'Bearer')
-  assert.deepEqual(await unauthorized.json(), { error: 'unauthorized', message: 'No se pudo comprobar tu sesión. Vuelve a abrir esta pantalla desde el menú.' })
+  assert.deepEqual(await unauthorized.json(), { error: 'unauthorized', message: 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.' })
   const forbidden = await withModule(request(), deps({ error: new ModuleAuthError(403, 'forbidden') }), async () => json({}))
   assert.equal(forbidden.status, 403)
   assert.equal(forbidden.headers.get('www-authenticate'), null)

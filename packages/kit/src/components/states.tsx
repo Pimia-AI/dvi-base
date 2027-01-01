@@ -44,12 +44,12 @@ export interface ErrorLike { status?: number; code?: string }
  */
 const COPY: Record<string, { icon: ReactNode; title: string; description: string; retry: boolean }> = {
   not_in_plan: { icon: <Lock />, title: 'Esta parte no está en tu plan', description: 'Si crees que deberías tenerla, habla con quien te lleva el programa.', retry: false },
-  forbidden: { icon: <ShieldX />, title: 'No tienes acceso con esta empresa', description: 'Tu usuario no pertenece a la empresa activa. Cambia de empresa e inténtalo de nuevo.', retry: false },
+  forbidden: { icon: <ShieldX />, title: 'No tienes acceso con esta empresa', description: 'Cambia de empresa e inténtalo de nuevo.', retry: false },
   // Pasa entre instalar una versión con un permiso nuevo y publicarla: la sesión aún no lo trae. Reintentar no lo arregla.
   insufficient_scope: { icon: <Lock />, title: 'Esta parte todavía no está disponible', description: 'Si la necesitas, habla con quien te lleva el programa.', retry: false },
   company_required: { icon: <ShieldX />, title: 'Falta la empresa', description: 'Elige con qué empresa trabajas e inténtalo de nuevo.', retry: false },
-  tenant_required: { icon: <ShieldX />, title: 'Falta la empresa', description: 'Vuelve a abrir esta pantalla desde el menú.', retry: false },
-  tenant_mismatch: { icon: <ShieldX />, title: 'Esta pantalla es de otra empresa', description: 'Vuelve a abrirla desde el menú.', retry: false },
+  tenant_required: { icon: <ShieldX />, title: 'Falta la empresa', description: 'Recarga la página o vuelve a abrirla desde el menú.', retry: false },
+  tenant_mismatch: { icon: <ShieldX />, title: 'Esta pantalla es de otra empresa', description: 'Recarga la página o vuelve a abrirla desde el menú.', retry: false },
   pimia_unavailable: { icon: <CloudOff />, title: 'No se pudo comprobar tu sesión', description: 'Suele ser pasajero: vuelve a intentarlo en unos segundos.', retry: true },
   unavailable: { icon: <CloudOff />, title: 'Esta parte no está disponible ahora mismo', description: 'Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien te lleva el programa.', retry: true },
   network: { icon: <CloudOff />, title: 'No se pudo conectar', description: 'Comprueba la conexión y vuelve a intentarlo.', retry: true },

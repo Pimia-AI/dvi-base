@@ -99,7 +99,7 @@ export function ModuleApp({ children }: { children: ReactNode }) {
     return (
       <Screen width="narrow">
         <EmptyState icon={<MonitorX />} title="No se pudo abrir esta pantalla"
-          description="Vuelve a abrirla desde el menú."
+          description="Recarga la página o vuelve a abrirla desde el menú."
           action={<span className="font-mono text-2xs text-muted-foreground">{state.code}</span>} />
       </Screen>
     )

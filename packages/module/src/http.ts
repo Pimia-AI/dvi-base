@@ -23,7 +23,7 @@ export const jsonError = (status: number, error: string, message: string, extra:
  * `ModuleErrorState` (kit), más la de los 401, que allí no tiene la suya; y, como allí, no nombran a Pimia, ni módulos, ni
  * permisos, ni licencias. Quien programa o da soporte tiene el motivo en el código (`docs/contrato-embebido.md` §4.3).
  */
-const SESSION = 'No se pudo comprobar tu sesión. Vuelve a abrir esta pantalla desde el menú.'
+const SESSION = 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.'
 const UNAVAILABLE = 'Esta parte no está disponible ahora mismo. Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien te lleva el programa.'
 const MESSAGES: Record<string, string> = {
   unauthorized: SESSION,
@@ -32,8 +32,8 @@ const MESSAGES: Record<string, string> = {
   token_revoked: SESSION,
   forbidden: 'No tienes acceso con esta empresa. Cambia de empresa e inténtalo de nuevo.',
   company_required: 'Falta la empresa. Elige con qué empresa trabajas e inténtalo de nuevo.',
-  tenant_required: 'Falta la empresa. Vuelve a abrir esta pantalla desde el menú.',
-  tenant_mismatch: 'Esta pantalla es de otra empresa. Vuelve a abrirla desde el menú.',
+  tenant_required: 'Falta la empresa. Recarga la página o vuelve a abrirla desde el menú.',
+  tenant_mismatch: 'Esta pantalla es de otra empresa. Recarga la página o vuelve a abrirla desde el menú.',
   not_in_plan: 'Esta parte no está en tu plan. Si crees que deberías tenerla, habla con quien te lleva el programa.',
   insufficient_scope: 'Esta parte todavía no está disponible. Si la necesitas, habla con quien te lleva el programa.',
   pimia_unavailable: 'No se pudo comprobar tu sesión. Suele ser pasajero: vuelve a intentarlo en unos segundos.',

@@ -91,14 +91,14 @@ export function readHostContext(href: string, allowedOrigins: readonly string[])
 }
 
 /** Lo lee el cliente si la sesión falla al guardar: la pantalla enseña el mensaje. El motivo, en el código. */
-const SESSION_FAILED = 'No se pudo comprobar tu sesión. Vuelve a abrir esta pantalla desde el menú.'
+const SESSION_FAILED = 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.'
 
 function readSession(data: unknown, context: HostContext): HostSession {
   const value = data as Record<string, unknown> | null
   const company = value?.company as Record<string, unknown> | undefined, user = value?.user as Record<string, unknown> | undefined
   const expiresAt = typeof value?.expires_at === 'string' ? Date.parse(value.expires_at) : NaN
   if (!value || typeof value.token !== 'string' || !value.token || !Number.isFinite(expiresAt) || !company || !user) throw new HostError('session', SESSION_FAILED)
-  if (value.tenant !== context.tenant || String(company.id) !== context.companyId) throw new HostError('context', 'Esta pantalla es de otra empresa. Vuelve a abrirla desde el menú.')
+  if (value.tenant !== context.tenant || String(company.id) !== context.companyId) throw new HostError('context', 'Esta pantalla es de otra empresa. Recarga la página o vuelve a abrirla desde el menú.')
   return {
     token: value.token, expiresAt, tenant: context.tenant,
     company: { id: context.companyId, name: typeof company.name === 'string' ? company.name : '' },

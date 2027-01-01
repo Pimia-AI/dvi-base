@@ -108,7 +108,7 @@ test('si el anfitrión no contesta, se rinde a tiempo; cerrada, no espera', asyn
   const { win } = frame()
   const host = connectHost({ allowedOrigins: ALLOWED, window: win, timeoutMs: 20 })
   await assert.rejects(host.getSession(), (e: unknown) => e instanceof HostError && e.code === 'timeout'
-    && e.message === 'No se pudo comprobar tu sesión. Vuelve a abrir esta pantalla desde el menú.')
+    && e.message === 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.')
   host.close()
   await assert.rejects(host.requestSession(), (e: unknown) => e instanceof HostError && e.code === 'closed')
 })
