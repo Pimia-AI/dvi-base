@@ -40,7 +40,7 @@ export interface ErrorLike { status?: number; code?: string }
 
 /**
  * Lo lee el cliente del integrador, que compra un solo programa: aquí no se nombra a Pimia, ni módulos, ni permisos, ni
- * licencias. Quien da soporte tiene el código debajo.
+ * licencias. Quien da soporte tiene el código debajo; el que nombra a Pimia (`pimia_unavailable`) se queda en su número.
  */
 const COPY: Record<string, { icon: ReactNode; title: string; description: string; retry: boolean }> = {
   not_in_plan: { icon: <Lock />, title: 'Esta parte no está en tu plan', description: 'Si crees que deberías tenerla, habla con quien te lleva el programa.', retry: false },
@@ -58,14 +58,13 @@ const FALLBACK = { icon: <CloudOff />, title: 'Algo ha fallado', description: 'N
 
 export function ModuleErrorState({ error, onRetry, className }: { error: ErrorLike; onRetry?: () => void; className?: string }) {
   const copy = (error.code && COPY[error.code]) || FALLBACK
+  const support = [error.status, error.code?.startsWith('pimia_') ? null : error.code].filter(Boolean).join(' · ')
   return (
     <EmptyState className={className} icon={copy.icon} title={copy.title} description={copy.description}
       action={
         <div className="grid justify-items-center gap-3">
           {copy.retry && onRetry && <Button variant="secondary" icon={<RotateCw />} onClick={onRetry}>Reintentar</Button>}
-          {(error.status || error.code) && (
-            <span className="font-mono text-2xs text-muted-foreground">{[error.status, error.code].filter(Boolean).join(' · ')}</span>
-          )}
+          {support && <span className="font-mono text-2xs text-muted-foreground">{support}</span>}
         </div>
       } />
   )

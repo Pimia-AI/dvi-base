@@ -74,7 +74,7 @@ curl -fsS https://<dirección>/api/version                # "commit" y las migra
 curl -fsS https://<dirección>/readyz                     # {"status":"ready"}
 ```
 
-Si responde la primera y no `readyz`, el fallo está en la base de datos o en las migraciones. No son fallos: `404` en `/`, `401` en tus rutas sin sesión y «Abre este módulo desde Pimia» al abrir una pantalla suelta.
+Si responde la primera y no `readyz`, el fallo está en la base de datos o en las migraciones. No son fallos: `404` en `/`, `401` en tus rutas sin sesión y «Abre esta pantalla desde tu programa» al abrir una pantalla suelta.
 
 ## 5. Cuando algo falla
 

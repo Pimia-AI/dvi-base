@@ -175,6 +175,8 @@ El mismo validador para el doble, para D y para E:
 | `403 tenant_mismatch` / `forbidden` | Instancia / empresa distintas de las de la petición |
 | `403 not_in_plan` | El plan de la instancia ya no lleva el módulo |
 | `403 insufficient_scope` | El token no trae el permiso que exige la ruta |
+| `403 company_required` | Falta la cabecera `company`, o no es un número de empresa |
+| `403 tenant_required` | El módulo sirve a varias instancias y falta la cabecera `x-pimia-tenant`, o no es un nombre válido |
 | `503 pimia_unavailable` | No se pueden leer las claves o el estado, y no hay nada vigente recordado |
 
 ### 4.4 Quién lo pide
@@ -303,11 +305,11 @@ exactamente las cabeceras que hoy reenvía el panel de vet al módulo (`servidor
 | --- | --- | --- |
 | `401 unauthorized`, `token_expired`, `token_revoked`, `wrong_audience` | Nada: pide sesión | Si no puede dar sesión, manda a iniciar sesión en Pimia |
 | `403 insufficient_scope` | «Esta parte todavía no está disponible» en la propia pantalla | Nada |
-| `403 not_in_plan` | «Esta empresa no tiene el módulo» | Puede esconder la entrada del menú |
-| `403 forbidden`, `company_required`, `tenant_mismatch` | «No tienes acceso con esta empresa» | Nada |
-| `503 pimia_unavailable`, `unavailable` | «No se puede cargar ahora» y Reintentar | Nada |
+| `403 not_in_plan` | «Esta parte no está en tu plan» | El panel quita la pantalla y pone en su lugar «Notas ha tenido un problema», con Reintentar |
+| `403 forbidden`, `tenant_mismatch`; `company_required`, `tenant_required` | «No tienes acceso con esta empresa», «Esta pantalla es de otra empresa»; «Falta la empresa» | Lo mismo que con `not_in_plan` |
+| `503 pimia_unavailable`, `unavailable` | «No se pudo comprobar tu sesión», «Esta parte no está disponible ahora mismo»; y Reintentar | Nada |
 | `409 conflict`, `422 validation` | En la propia pantalla (campo a campo en 422) | Nada |
-| El iframe no carga (módulo caído) | — | El anfitrión: «El módulo no responde» tras un plazo sin `ready` (15 s) |
+| El iframe no carga (módulo caído) | — | El anfitrión: «Notas no responde ahora mismo», con el nombre de la pantalla, tras un plazo sin `ready` (15 s) |
 
 ## 9. Seguridad del lado del módulo
 
@@ -324,7 +326,7 @@ exactamente las cabeceras que hoy reenvía el panel de vet al módulo (`servidor
 - HTML de las pantallas: `Content-Security-Policy: frame-ancestors <orígenes del anfitrión>; default-src 'self'; …`.
   La API sigue con `frame-ancestors 'none'` (como hoy `MODULE_HEADERS`, `rutas.ts:33-38`).
 - Sin `X-Frame-Options` en las pantallas (lo sustituye `frame-ancestors`).
-- Abierta suelta (sin anfitrión), la pantalla no pide nada y dice «Abre este módulo desde Pimia».
+- Abierta suelta (sin anfitrión), la pantalla no pide nada y dice «Abre esta pantalla desde tu programa».
 - **Qué módulo responde aquí, y qué versión.** `GET /.well-known/pimia-module` contesta
   `{"module": "<owner>/<key>", "commit": "<40 cifras>"}`, sin token y sin tocar la base. `module` es la audiencia del token
   (§4.1) y `commit`, el de la imagen que corre (`BUILD_REVISION`), o `null` si no lo lleva. La pone la base: el módulo no

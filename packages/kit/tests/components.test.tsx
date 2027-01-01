@@ -57,6 +57,8 @@ test('cada error del módulo dice qué pasa y qué hacer, con su código a la vi
   assert.doesNotMatch(notInPlan, /Reintentar/, 'reintentar no arregla un plan')
   const down = renderToStaticMarkup(<ModuleErrorState error={{ status: 503, code: 'pimia_unavailable' }} onRetry={() => {}} />)
   assert.match(down, /No se pudo comprobar tu sesión</); assert.match(down, /Reintentar/)
+  assert.match(down, />503</, 'el número basta para soporte: el código nombra a Pimia')
+  assert.match(renderToStaticMarkup(<ModuleErrorState error={{ status: 503, code: 'unavailable' }} />), />503 · unavailable</)
   const notYet = renderToStaticMarkup(<ModuleErrorState error={{ status: 403, code: 'insufficient_scope' }} onRetry={() => {}} />)
   assert.match(notYet, /Esta parte todavía no está disponible/); assert.match(notYet, /403 · insufficient_scope/)
   assert.doesNotMatch(notYet, /Reintentar/, 'reintentar no publica la versión')
@@ -68,17 +70,20 @@ test('el cliente ve un solo programa: ningún error habla de Pimia, módulos, pe
   const codes = ['unauthorized', 'wrong_audience', 'token_expired', 'token_revoked', 'forbidden', 'company_required', 'tenant_required', 'tenant_mismatch',
     'not_in_plan', 'insufficient_scope', 'pimia_unavailable', 'unavailable', 'network', 'raro']
   for (const code of codes) {
-    // El código va a la vista para soporte y no se traduce (`pimia_unavailable`): se mira todo lo demás.
-    const text = renderToStaticMarkup(<ModuleErrorState error={{ code }} onRetry={() => {}} />).replace(`>${code}<`, '><').replace(/<[^>]*>/g, ' ')
+    const html = renderToStaticMarkup(<ModuleErrorState error={{ code }} onRetry={() => {}} />)
+    assert.doesNotMatch(html, /pimia/i, code)
+    // El código va a la vista para soporte y no se traduce (`token_expired`): se mira todo lo demás.
+    const text = html.replace(`>${code}<`, '><').replace(/<[^>]*>/g, ' ')
     assert.match(text, /\w/); assert.doesNotMatch(text, INNER_WORDS, code)
   }
 })
 
 test('suelta, sin conexión o abriendo: la raíz de las pantallas tampoco habla de Pimia', () => {
   const source = readFileSync(join(import.meta.dirname, '..', 'src', 'react.tsx'), 'utf8')
-  const texts = [...source.matchAll(/\b(?:title|description|label)="([^"]+)"/g)].map(match => match[1])
-  for (const expected of ['Abre esta pantalla desde tu programa', 'No se pudo abrir esta pantalla', 'Abriendo…']) assert.ok(texts.includes(expected), expected)
-  for (const text of texts) assert.doesNotMatch(text, INNER_WORDS, text)
+  // Lo que se pinta va al final, desde el primer estado: se mira entero, también lo que no es un título ni una descripción.
+  const painted = source.slice(source.indexOf("if (state.kind === 'standalone')"))
+  for (const expected of ['Abre esta pantalla desde tu programa', 'No se pudo abrir esta pantalla', 'Abriendo…']) assert.ok(painted.includes(`"${expected}"`), expected)
+  assert.doesNotMatch(painted, INNER_WORDS)
 })
 
 test('ningún color literal en los componentes: solo tokens semánticos (los literales viven en styles.css)', () => {

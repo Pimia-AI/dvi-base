@@ -3,7 +3,7 @@ import type { HostSession } from './host'
  * El cliente de la API del módulo desde sus pantallas (contrato embebido §7): mismo origen, `Authorization: Bearer`
  * con el token de la sesión, `company` y `x-pimia-tenant`. Un 401 pide sesión nueva al anfitrión una vez y repite la
  * petición una vez. Los errores salen como `ModuleApiError` con el código del módulo (`not_in_plan`, `validation`…),
- * y los que impiden seguir se avisan al anfitrión.
+ * y los que impiden seguir se avisan al anfitrión. Su mensaje lo lee el cliente: la pantalla lo enseña al guardar.
  */
 export class ModuleApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly errors?: Record<string, string>) { super(message) }
@@ -41,7 +41,7 @@ export function createModuleApi(options: { session: SessionSource; fetch?: typeo
         cache: 'no-store',
       })
     } catch {
-      throw new ModuleApiError(0, 'network', 'No se pudo conectar con el módulo.')
+      throw new ModuleApiError(0, 'network', 'No se pudo conectar. Comprueba la conexión y vuelve a intentarlo.')
     }
   }
 
@@ -52,7 +52,7 @@ export function createModuleApi(options: { session: SessionSource; fetch?: typeo
     try { payload = await response.json() } catch { payload = null }
     if (response.ok) return payload as T
     const code = typeof payload?.error === 'string' ? payload.error : response.status >= 500 ? 'unavailable' : 'error'
-    const message = typeof payload?.message === 'string' ? payload.message : 'El módulo ha respondido con un error.'
+    const message = typeof payload?.message === 'string' ? payload.message : 'No se ha podido completar. Vuelve a intentarlo; si sigue igual, avisa a quien te lleva el programa.'
     const errors = payload?.errors && typeof payload.errors === 'object' ? payload.errors as Record<string, string> : undefined
     if (BLOCKING.has(code)) options.session.reportError?.(code, response.status)
     throw new ModuleApiError(response.status, code, message, errors)

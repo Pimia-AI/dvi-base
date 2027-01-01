@@ -105,7 +105,7 @@ function NewOrder() {
 - Un botón dentro de una fila con `onRowClick` también abre la ficha: pon la acción en la ficha.
 
 ## 5. Textos, móvil y teclado
-- El cliente compra un solo programa, el del integrador. En las pantallas no escribas Pimia, permisos, licencias ni quién paga.
+- El cliente compra un solo programa, el del integrador. En las pantallas no escribas Pimia, permisos, licencias ni quién paga; tampoco que eso es un módulo o una instancia. Lo mismo en los mensajes de error del servidor: al guardar se enseñan tal cual.
 - De tú y con las palabras del negocio. El botón dice lo que hace: «Guardar pedido», no «Aceptar». Horas con `Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', … })`; dinero con `Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })`.
 - A 360 px, dos columnas a la vista; las demás, `secondary`. Cuatro pestañas de `CountTabs` con su número ya no caben: usa `Select`.
 - Un estado se dice con texto, no solo con color. Un botón que solo lleva icono necesita `aria-label`.

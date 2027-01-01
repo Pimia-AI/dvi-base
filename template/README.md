@@ -83,9 +83,10 @@ vuelve solo a la anterior. Para volver después, la misma orden con la imagen an
 
 1. Instala la versión en la de pruebas y mírala en tu empresa de desarrollo.
 2. Instala **la misma imagen** en la de los clientes. Desde ese momento usan el código nuevo.
-3. Publícala en el panel central: es lo que les lleva el menú y las pantallas nuevas, sin que tengan que aceptar nada. Con
-   la vertical en producción, Pimia comprueba que esa versión es la que corre en la dirección de los clientes, y si no, no
-   publica.
+3. Publícala en el panel central: es lo que les lleva el menú y las pantallas nuevas, sin que tengan que aceptar nada. Hazlo
+   aunque no traiga pantallas: si añade un permiso en `scopes`, hasta que la publiques lo que lo use les dice «Esta parte
+   todavía no está disponible». Con la vertical en producción, Pimia comprueba que esa versión es la que corre en la
+   dirección de los clientes, y si no, no publica.
 
 Al volver atrás cambia el código, no lo publicado. Si ya habías publicado la versión nueva y traía pantallas, siguen en el
 menú y no abren hasta que instales y publiques otra versión.

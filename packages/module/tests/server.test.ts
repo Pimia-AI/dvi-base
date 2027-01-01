@@ -109,7 +109,7 @@ test('sin token, 401 en JSON sin salir a la red; al handler solo le llegan las c
     for (const [method, body] of [['GET', undefined], ['POST', JSON.stringify({ id, title: 'Nota' })]] as const) {
       const reply = await call(port, method, '/api/notes', { company: '1', 'content-type': 'application/json' }, body)
       assert.equal(reply.status, 401, method); assert.equal(reply.headers['www-authenticate'], 'Bearer', method)
-      assert.deepEqual(JSON.parse(reply.body), { error: 'unauthorized', message: 'Hace falta un token de módulo de Pimia válido.' })
+      assert.deepEqual(JSON.parse(reply.body), { error: 'unauthorized', message: 'No se pudo comprobar tu sesión. Vuelve a abrir esta pantalla desde el menú.' })
       moduleHeaders(reply, method)
     }
     assert.equal(calls, 0, 'sin token no se llama a Pimia')
@@ -159,7 +159,7 @@ test('más de 64 KiB por trozos, sin content-length: 413 en JSON y la conexión 
 test('lo inesperado sale como 503 en JSON, sin detalles y con las cabeceras del módulo', async () => {
   const port = await start(moduleHandlers, { healthz: { GET: async () => { throw new Error('pg://usuario:secreto@base') } } })
   const reply = await call(port, 'GET', '/healthz')
-  assert.equal(reply.status, 503); assert.deepEqual(JSON.parse(reply.body), { error: 'unavailable', message: 'El módulo no está disponible ahora mismo.' })
+  assert.equal(reply.status, 503); assert.deepEqual(JSON.parse(reply.body), { error: 'unavailable', message: 'Esta parte no está disponible ahora mismo. Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien te lleva el programa.' })
   assert.doesNotMatch(reply.body, /secreto|pg:/); moduleHeaders(reply, '503')
 })
 
@@ -208,7 +208,7 @@ test('si la base acepta la conexión y deja de contestar, la consulta se corta: 
     // Tantas como plazas tiene el pool: sin un tope en el cliente se quedarían colgadas y el pool, agotado para siempre.
     const replies = await Promise.all(Array.from({ length: 5 }, () => call(port, 'GET', '/api/notes', sent)))
     for (const reply of replies) {
-      assert.equal(reply.status, 503); assert.deepEqual(JSON.parse(reply.body), { error: 'unavailable', message: 'El módulo no está disponible ahora mismo.' })
+      assert.equal(reply.status, 503); assert.deepEqual(JSON.parse(reply.body), { error: 'unavailable', message: 'Esta parte no está disponible ahora mismo. Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien te lleva el programa.' })
       moduleHeaders(reply, 'base congelada')
     }
     // Las cinco llegaron a la base; sus conexiones se descartan y se cierran, y el pool queda vacío, no agotado.
