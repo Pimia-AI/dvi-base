@@ -302,7 +302,7 @@ exactamente las cabeceras que hoy reenvía el panel de vet al módulo (`servidor
 | Código del módulo | Qué pinta el módulo (kit) | Qué hace el anfitrión con `error` |
 | --- | --- | --- |
 | `401 unauthorized`, `token_expired`, `token_revoked`, `wrong_audience` | Nada: pide sesión | Si no puede dar sesión, manda a iniciar sesión en Pimia |
-| `403 insufficient_scope` | «No tienes permiso para esto» en la propia pantalla | Nada |
+| `403 insufficient_scope` | «Esta parte todavía no está disponible» en la propia pantalla | Nada |
 | `403 not_in_plan` | «Esta empresa no tiene el módulo» | Puede esconder la entrada del menú |
 | `403 forbidden`, `company_required`, `tenant_mismatch` | «No tienes acceso con esta empresa» | Nada |
 | `503 pimia_unavailable`, `unavailable` | «No se puede cargar ahora» y Reintentar | Nada |

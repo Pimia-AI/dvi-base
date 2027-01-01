@@ -38,17 +38,23 @@ export function LoadingState({ rows = 4, label = 'Cargando…' }: { rows?: numbe
 /** Un error que el módulo sabe nombrar (`ModuleApiError.code`), o cualquier otro. */
 export interface ErrorLike { status?: number; code?: string }
 
+/**
+ * Lo lee el cliente del integrador, que compra un solo programa: aquí no se nombra a Pimia, ni módulos, ni permisos, ni
+ * licencias. Quien da soporte tiene el código debajo.
+ */
 const COPY: Record<string, { icon: ReactNode; title: string; description: string; retry: boolean }> = {
-  not_in_plan: { icon: <Lock />, title: 'Esta empresa no tiene este módulo', description: 'El plan de la instancia no lo incluye. Si crees que debería tenerlo, habla con quien gestiona tu cuenta de Pimia.', retry: false },
-  forbidden: { icon: <ShieldX />, title: 'No tienes acceso con esta empresa', description: 'Tu usuario de Pimia no pertenece a la empresa activa. Cambia de empresa en el panel e inténtalo de nuevo.', retry: false },
-  company_required: { icon: <ShieldX />, title: 'Falta la empresa', description: 'El panel no ha indicado con qué empresa trabajas. Elige una empresa en el panel.', retry: false },
-  tenant_required: { icon: <ShieldX />, title: 'Falta la instancia', description: 'El panel no ha indicado la instancia de Pimia. Vuelve a abrir el módulo desde el panel.', retry: false },
-  tenant_mismatch: { icon: <ShieldX />, title: 'Este módulo sirve a otra instancia', description: 'Lo has abierto desde una instancia de Pimia que no es la suya.', retry: false },
-  pimia_unavailable: { icon: <CloudOff />, title: 'No se pudo comprobar tu sesión con Pimia', description: 'Pimia no ha contestado. Suele ser pasajero: vuelve a intentarlo en unos segundos.', retry: true },
-  unavailable: { icon: <CloudOff />, title: 'El módulo no está disponible ahora mismo', description: 'Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien mantiene el módulo.', retry: true },
-  network: { icon: <CloudOff />, title: 'No se pudo conectar con el módulo', description: 'Comprueba la conexión y vuelve a intentarlo.', retry: true },
+  not_in_plan: { icon: <Lock />, title: 'Esta parte no está en tu plan', description: 'Si crees que deberías tenerla, habla con quien te lleva el programa.', retry: false },
+  forbidden: { icon: <ShieldX />, title: 'No tienes acceso con esta empresa', description: 'Tu usuario no pertenece a la empresa activa. Cambia de empresa e inténtalo de nuevo.', retry: false },
+  // Pasa entre instalar una versión con un permiso nuevo y publicarla: la sesión aún no lo trae. Reintentar no lo arregla.
+  insufficient_scope: { icon: <Lock />, title: 'Esta parte todavía no está disponible', description: 'Si la necesitas, habla con quien te lleva el programa.', retry: false },
+  company_required: { icon: <ShieldX />, title: 'Falta la empresa', description: 'Elige con qué empresa trabajas e inténtalo de nuevo.', retry: false },
+  tenant_required: { icon: <ShieldX />, title: 'Falta la empresa', description: 'Vuelve a abrir esta pantalla desde el menú.', retry: false },
+  tenant_mismatch: { icon: <ShieldX />, title: 'Esta pantalla es de otra empresa', description: 'Vuelve a abrirla desde el menú.', retry: false },
+  pimia_unavailable: { icon: <CloudOff />, title: 'No se pudo comprobar tu sesión', description: 'Suele ser pasajero: vuelve a intentarlo en unos segundos.', retry: true },
+  unavailable: { icon: <CloudOff />, title: 'Esta parte no está disponible ahora mismo', description: 'Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien te lleva el programa.', retry: true },
+  network: { icon: <CloudOff />, title: 'No se pudo conectar', description: 'Comprueba la conexión y vuelve a intentarlo.', retry: true },
 }
-const FALLBACK = { icon: <CloudOff />, title: 'Algo ha fallado', description: 'No se ha podido completar. Vuelve a intentarlo; si sigue igual, avisa a quien mantiene el módulo.', retry: true }
+const FALLBACK = { icon: <CloudOff />, title: 'Algo ha fallado', description: 'No se ha podido completar. Vuelve a intentarlo; si sigue igual, avisa a quien te lleva el programa.', retry: true }
 
 export function ModuleErrorState({ error, onRetry, className }: { error: ErrorLike; onRetry?: () => void; className?: string }) {
   const copy = (error.code && COPY[error.code]) || FALLBACK
