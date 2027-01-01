@@ -57,7 +57,7 @@ FOUND="$(printf '%s' "$WHOAMI" | VERTICAL="$VERTICAL" WORKSHOP="$WORKSHOP" node 
     const owner = me.principal.integrator?.pimia_integrator_name ?? ""
     if (!repos.length && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(owner)) fail("El taller no está enlazado con tu cuenta de Pimia. Enlázalo en el taller, en Mi cuenta → Conexiones → «Tu cuenta de Pimia», y repite esto.")
     if (!repos.length && [...vertical.name].length > 40) fail("El nombre de la vertical pasa de 40 caracteres, que es lo que admite el menú de Pimia. El nombre no se puede cambiar: crea otra vertical con uno más corto.")
-    if (/["\\<>\t\n]/.test(vertical.name)) fail("El nombre de la vertical lleva comillas, barras u otros signos que Pimia no admite.")
+    if (/["\\<>\t\n]/.test(vertical.name)) fail("El nombre de la vertical lleva comillas, barras u otros signos que Pimia no admite. El nombre no se puede cambiar: crea otra vertical sin ellos.")
     if (repos.length && !/^[\w.-]+\/[\w.-]+$/.test(repos[0])) fail("El repositorio que dice el taller no es válido.")
     console.log([vertical.clave, repos[0] ?? "-", owner || "-", vertical.name].join("\t"))
   })')" || exit 1

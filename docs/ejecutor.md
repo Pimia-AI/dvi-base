@@ -40,7 +40,7 @@ Al final dice `Ejecutor en marcha`, con el nombre que puso la persona y la verti
 ## 3. Compruébalo con una versión
 
 1. Llama a `retomar`: en `module_cycle` ya no tiene que faltar el ejecutor.
-2. La versión tiene que estar autorizada para el entorno de desarrollo. Si la persona activó «Entregar sola a mi entorno de desarrollo cada versión construida y comprobada», la autorizas tú con `authorize_delivery_by_policy`. Si no, dale `https://dvi.taskai.work/verticales/<clave>/aplicaciones`.
+2. La versión tiene que estar autorizada para el entorno de desarrollo. Si la persona activó que cada versión se entregue sola, la autorizas tú con `authorize_delivery_by_policy`. Si no, o si te responde `409`, dale `https://dvi.taskai.work/verticales/<clave>/aplicaciones`.
 3. En un minuto, míralo en `get_module_deployments`, y en el servidor con `journalctl -u dvi-executor@<proyecto> -n 20`.
 
 La primera vez puede ser la misma versión que ya instalaste a mano: la vuelve a poner y el taller la da por instalada.
@@ -64,7 +64,7 @@ Todo se hace con el mismo guion. Los datos y el módulo no se tocan.
 
 | Para | En tu máquina, `ssh -F ~/.ssh/pimia-servidor.conf servidor '…'` |
 | --- | --- |
-| **Cambiar la clave.** Dura 90 días y el taller avisa 14 antes: la persona pulsa «Clave nueva» y «Descargar» en la misma pantalla | `'bash /opt/dvi-executor/install.sh <proyecto> --key-from-stdin' < <fichero>` |
+| **Cambiar la clave.** Dura 90 días y el taller avisa 14 antes: la persona pulsa «Clave nueva», «Crear la clave nueva» y «Descargar» en la misma pantalla | `'bash /opt/dvi-executor/install.sh <proyecto> --key-from-stdin' < <fichero>` |
 | **Cambiar el permiso de descarga de imágenes**, cuando caduque el token de GitHub: repite el paso 4 de [Tu servidor desde cero](servidor-propio.md) y, después | `'bash /opt/dvi-executor/install.sh <proyecto>'` |
 | **Actualizar el ejecutor:** copia otra vez la carpeta `executor` del paso 2 y | `'bash /root/executor/install.sh <proyecto>'` |
 | **Quitarlo.** La persona lo retira además en el taller | `'bash /opt/dvi-executor/install.sh <proyecto> --remove'` |

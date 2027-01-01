@@ -33,20 +33,20 @@ El número de versión del taller puede no ser el de la etiqueta. Casa siempre p
 | --- | --- | --- |
 | `development_destination` | La persona | Da de alta la vertical en `/verticales/<clave>#seccion-en-pimia` y espera a que el entorno quede listo |
 | `version`, `ci_image` | La persona, aunque salga como tuya | En Devia, «+ Habilidad» → `version`. Saca la etiqueta de lo que hay en `main` y espera al registro |
-| `module_registration` | Según el error | `get_erp_module`: mira `status` y `last_attempt.error_code`. Si no pide otra versión (apartado 5), la persona lo reintenta en `/verticales/<clave>#seccion-en-pimia` |
+| `module_registration` | Según el error | `get_erp_module`: mira `status` y `last_attempt.error_code`. Si no pide otra versión (apartado 5), la persona lo reintenta en `/verticales/<clave>/ajustes#seccion-en-pimia` |
 | `origin_declaration` | Tú y después la persona | Instala tú la primera vez (apartado 3). Ella pone la dirección en `/verticales/<clave>#direccion-de-pruebas` |
 | `development_delivery` | Quien diga `waiting_on` | Tú: `list_delivery_policies` y `authorize_delivery_by_policy`. Ella: `/verticales/<clave>/aplicaciones`, «Autorizar una entrega» |
 | `executor_deployment` | Quien diga `waiting_on` | En cola: espera uno o dos minutos y mira `get_module_deployments`. Falló: apartado 5; esperar no lo arregla. Sin ejecutor: la persona crea su clave en `/verticales/<clave>/donde-corre/ejecutor` y tú lo montas (apartado 3) |
 | `observed_in_development` | Tú | `observe_delivery`, con el `entrega_id` de `destinations[].last_delivered` |
 | `evidence_reviewed` | Tú y otro agente | `publicar_resultado`, con el cuerpo del paso 7 de la guía del agente; después, el verificador llama a `atestar` con **su** clave |
-| `person_validation` | La persona | Su `person_url`, o `/verticales/<clave>/probar`, en «La versión nueva»: que pulse «Funciona, la doy por buena» o «No funciona» |
+| `person_validation` | La persona | Su `person_url`, o `/verticales/<clave>/probar`, en «La versión nueva»: que pulse «Funciona, la doy por buena» o «No funciona». Si ya dijo que no funciona, no se lo pidas otra vez: que te cuente qué falla; hay que corregirlo y sacar otra versión |
 
 Las pantallas cuelgan de `https://dvi.taskai.work`. A la persona dale el enlace entero, qué pulsar y qué mirar. Nunca órdenes de terminal.
 
 - Si `authorize_delivery_by_policy` responde `409`, `reasons[]` dice por qué. Repetir con otra `idempotency_key` no cambia nada: pide a la persona que la autorice ella.
 - **No hagas de verificador de tu propio trabajo**, ni uses su clave aunque la encuentres en el Mac. Si no hay verificador, dilo.
 - En la evidencia, separa lo que has comprobado en la dirección de pruebas, lo que solo has visto en local y lo que no has podido ver. Las pantallas dentro de Pimia las mira la persona.
-- Para verla, la persona entra por `https://central.taskai.work` en la empresa de desarrollo de la vertical; el módulo está en el menú.
+- Para verla, la persona entra por `https://central.taskai.work` en la empresa de desarrollo de la vertical (allí se llama «Empresa de pruebas», y el botón es «Entrar»; si ha caducado, antes «Renovar 30 días»); el módulo está en el menú.
 
 ## 3. El servidor: decide antes de tocar nada
 
