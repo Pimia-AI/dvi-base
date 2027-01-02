@@ -60,8 +60,7 @@ function OrderList({ status, setStatus }: { status: Order['status']; setStatus: 
       <PageHeader title="Pedidos" actions={orders?.length === 0 ? undefined : create} />
       <TableToolbar><CountTabs label="Filtrar pedidos" value={status} onChange={setStatus} tabs={TABS} /></TableToolbar>
       {!orders && !error && <LoadingState />}
-      {error && (error.code === 'insufficient_scope' ? <EmptyState title="No tienes permiso para esto" />
-        : <ModuleErrorState error={error} onRetry={() => setAttempt(attempt + 1)} />)}
+      {error && <ModuleErrorState error={error} onRetry={() => setAttempt(attempt + 1)} />}
       {orders && <DataTable caption="Pedidos de la empresa" rows={orders} rowKey={order => order.id}
         empty={<EmptyState title={status === 'open' ? 'No hay pedidos abiertos' : 'Aún no se ha entregado ninguno'} action={create} />}
         columns={[{ key: 'customer', header: 'Cliente', cell: order => order.customer }]} />}
@@ -96,7 +95,6 @@ function NewOrder() {
 ```
 ## 3. Cuando algo no va bien
 - **Vacío:** «aún no hay nada» dice cómo empezar; «el filtro no encuentra nada» dice que lo cambies.
-- **`403 insufficient_scope`:** `ModuleErrorState` no lo conoce y diría «Algo ha fallado». Pinta un `EmptyState`, como en el ejemplo.
 - **Al guardar:** lo escrito se queda. Las claves de `errors` son las de los campos; si una no casa, la persona no ve nada.
 - **`409 conflict`:** `Notice` con `tone="warning"`: otra persona lo cambió y cómo ver su versión. Mira `EditNote`, en `examples/notes`.
 
@@ -107,6 +105,7 @@ function NewOrder() {
 - Un botón dentro de una fila con `onRowClick` también abre la ficha: pon la acción en la ficha.
 
 ## 5. Textos, móvil y teclado
+- El cliente compra un solo programa, el del integrador. En las pantallas no escribas Pimia, permisos, licencias ni quién paga; tampoco que eso es un módulo o una instancia. Lo mismo en los mensajes de error del servidor: al guardar se enseñan tal cual.
 - De tú y con las palabras del negocio. El botón dice lo que hace: «Guardar pedido», no «Aceptar». Horas con `Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', … })`; dinero con `Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })`.
 - A 360 px, dos columnas a la vista; las demás, `secondary`. Cuatro pestañas de `CountTabs` con su número ya no caben: usa `Select`.
 - Un estado se dice con texto, no solo con color. Un botón que solo lleva icono necesita `aria-label`.

@@ -90,20 +90,20 @@ export function ModuleApp({ children }: { children: ReactNode }) {
   if (state.kind === 'standalone') {
     return (
       <Screen width="narrow">
-        <EmptyState icon={<MonitorX />} title="Abre este módulo desde Pimia"
-          description="Esta pantalla vive dentro del panel de Pimia: es allí donde se sabe quién eres y con qué empresa trabajas. Entra en el panel y ábrela desde su menú." />
+        <EmptyState icon={<MonitorX />} title="Abre esta pantalla desde tu programa"
+          description="Aquí no se sabe quién eres ni con qué empresa trabajas. Entra en tu programa y ábrela desde su menú." />
       </Screen>
     )
   }
   if (state.kind === 'error') {
     return (
       <Screen width="narrow">
-        <EmptyState icon={<MonitorX />} title="No se pudo conectar con el panel de Pimia"
-          description="El panel no ha dado la sesión o no es un anfitrión permitido para este módulo. Vuelve a abrir la pantalla desde el menú del panel."
-          action={<span className="font-mono text-2xs text-muted-foreground">anfitrión · {state.code}</span>} />
+        <EmptyState icon={<MonitorX />} title="No se pudo abrir esta pantalla"
+          description="Recarga la página o vuelve a abrirla desde el menú."
+          action={<span className="font-mono text-2xs text-muted-foreground">{state.code}</span>} />
       </Screen>
     )
   }
-  if (!value) return <Screen><LoadingState rows={3} label="Conectando con el panel de Pimia…" /></Screen>
+  if (!value) return <Screen><LoadingState rows={3} label="Abriendo…" /></Screen>
   return <ModuleContext.Provider value={value}>{children}</ModuleContext.Provider>
 }

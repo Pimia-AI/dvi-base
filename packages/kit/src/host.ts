@@ -4,7 +4,7 @@
  * (instancia, empresa, persona), y el backend del módulo lo confirma contra Pimia en cada petición.
  *
  * Reglas que esta pieza hace cumplir:
- * - Solo se conecta dentro de un iframe; abierta suelta, `standalone` (la pantalla dice «Abre este módulo desde Pimia»).
+ * - Solo se conecta dentro de un iframe; abierta suelta, `standalone` (la pantalla pide abrirla desde el programa).
  * - El origen del anfitrión llega en la URL (`pimia_host`) y tiene que estar en la lista del módulo (`allowedOrigins`,
  *   orígenes exactos o patrones `https://{tenant}.dominio`). Los mensajes solo se envían a ese origen, nunca a `*`, y
  *   solo se aceptan de `window.parent` con ese origen y `pimia: 1`.
@@ -90,12 +90,15 @@ export function readHostContext(href: string, allowedOrigins: readonly string[])
   return { hostOrigin, tenant, companyId, locale: params.get('pimia_locale') || 'es-ES', theme }
 }
 
+/** Lo lee el cliente si la sesión falla al guardar: la pantalla enseña el mensaje. El motivo, en el código. */
+const SESSION_FAILED = 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.'
+
 function readSession(data: unknown, context: HostContext): HostSession {
   const value = data as Record<string, unknown> | null
   const company = value?.company as Record<string, unknown> | undefined, user = value?.user as Record<string, unknown> | undefined
   const expiresAt = typeof value?.expires_at === 'string' ? Date.parse(value.expires_at) : NaN
-  if (!value || typeof value.token !== 'string' || !value.token || !Number.isFinite(expiresAt) || !company || !user) throw new HostError('session', 'La sesión del anfitrión no tiene la forma del contrato.')
-  if (value.tenant !== context.tenant || String(company.id) !== context.companyId) throw new HostError('context', 'La sesión es de otra instancia o de otra empresa.')
+  if (!value || typeof value.token !== 'string' || !value.token || !Number.isFinite(expiresAt) || !company || !user) throw new HostError('session', SESSION_FAILED)
+  if (value.tenant !== context.tenant || String(company.id) !== context.companyId) throw new HostError('context', 'Esta pantalla es de otra empresa. Recarga la página o vuelve a abrirla desde el menú.')
   return {
     token: value.token, expiresAt, tenant: context.tenant,
     company: { id: context.companyId, name: typeof company.name === 'string' ? company.name : '' },
@@ -146,7 +149,7 @@ export function connectHost(options: HostOptions): HostConnection {
     if (waiting) return waiting.promise
     let resolve!: (s: HostSession) => void, reject!: (e: Error) => void
     const promise = new Promise<HostSession>((ok, ko) => { resolve = ok; reject = ko })
-    const timer = setTimeout(() => settle(new HostError('timeout', 'El anfitrión no ha dado sesión a tiempo.')), timeoutMs)
+    const timer = setTimeout(() => settle(new HostError('timeout', SESSION_FAILED)), timeoutMs)
     waiting = { id: `${connection}.${++sequence}`, promise, resolve, reject, timer }
     return promise
   }

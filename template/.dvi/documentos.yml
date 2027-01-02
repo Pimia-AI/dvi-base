@@ -5,7 +5,7 @@
 #   - carpeta: relativa a la raíz del repositorio, sin «..» (vacía o «.» es la raíz).
 #   - tipo: en minúsculas (letras, cifras, «-» y «_»).
 #   - ficheros: UN patrón, entre comillas, relativo a la carpeta. «*» y «?» no cruzan «/»; «**» cruza carpetas.
-#     No es una lista: ficheros: ["*.md"] no casa con nada.
+#     No es una lista: con ficheros: ["*.md"] el taller da error y no lee ningún documento.
 #   - excluir (opcional): una lista en una línea de nombres exactos, sin patrones: la ruta relativa a la carpeta o
 #     el nombre del fichero. excluir: ["*.md"] no excluye nada.
 # Un fichero que casa con dos entradas se queda con el tipo de la primera.

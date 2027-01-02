@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { ClientDoorError } from './client-door-error'
 import { createOperations, MAX_OPERATION_DESCRIPTION, MAX_TOOL_DESCRIPTION, OperationRefused, pendingToolName, readCaller, toolNames, type ClientOperation, type ToolArgument } from './client-operations'
-import { json, jsonError } from './http'
+import { json, jsonError, unavailable } from './http'
 import { readBearer } from './session'
 import type { Handler } from './server'
 import type { Scope } from './store'
@@ -314,7 +314,7 @@ function toolResult(id: string | number, answer: ClientAnswer, isError = false):
 }
 const refused = ({ code, message, details }: OperationRefused): ClientAnswer => ({ error: { ...details, code, message } })
 /** No se sabe si se hizo. Repetir la misma llamada, con el mismo turno, da el resultado o lo hace. */
-const retryLater = () => jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.', {}, { 'Retry-After': '2' })
+const retryLater = () => unavailable({ 'Retry-After': '2' })
 
 const unauthorized = () => jsonError(401, 'unauthorized', 'Hace falta una clave válida de la entrada de clientes.', {}, { 'WWW-Authenticate': 'Bearer' })
 const rpcError = (id: string | number | null, code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)

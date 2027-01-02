@@ -10,9 +10,9 @@ export function Screens() {
   useTitle('__NAME__')
   return (
     <Screen>
-      <PageHeader title="__NAME__" description={`Módulo de ${session.company.name}, recién creado.`} />
+      <PageHeader title="__NAME__" description={`Recién creado para ${session.company.name}.`} />
       <EmptyState icon={<LayoutGrid />} title="Aún no hay pantallas"
-        description="Este módulo está recién creado: aquí irán sus pantallas. Empieza por AGENTS.md, que dice qué es del dominio y qué pone la base." />
+        description="Aquí irán las de __NAME__. Empieza por AGENTS.md, que dice qué es del dominio y qué pone la base." />
     </Screen>
   )
 }

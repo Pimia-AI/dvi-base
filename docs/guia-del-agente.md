@@ -9,7 +9,7 @@ Eres el agente de un integrador de Pimia y te han pedido construir el módulo de
 
 ## 1. Conéctate al taller
 
-La persona ya ha creado la vertical en el taller. Necesitas una clave suya, que se llama *acceso del agente*.
+La persona ya ha creado la vertical en el taller. Necesitas una clave suya, que se saca en «Acceso de tu agente».
 
 1. Si no la tienes, pídele que abra `https://dvi.taskai.work/acceso?action=issue`, cree **dos accesos** (uno para ti y otro para el verificador, que revisa tu trabajo) y pulse **Descargar** en cada uno. La clave nunca va por el chat.
 2. Mueve cada fichero a su sitio sin leerlo ni imprimirlo: `mkdir -p ~/.config/dvi`, `mv <fichero descargado> ~/.config/dvi/<nombre>` y `chmod 600 ~/.config/dvi/<nombre>`. Si tu sistema no te deja leer la carpeta de descargas, pide a la persona que lo arrastre ella a esa carpeta.
@@ -31,7 +31,7 @@ La persona ya ha creado la vertical en el taller. Necesitas una clave suya, que 
 
 4. Llama a `whoami`. Mira tres cosas:
    - que la vertical salga en `verticals[]`. Si no sale, dale a la persona `https://dvi.taskai.work/verticales/<clave>/conectar-agente`: elige qué clave es el agente y cuál el verificador, y pulsa «Dar acceso durante 30 días»;
-   - `principal.integrator.pimia_integrator_name`: es el **nombre de integrador en Pimia**, que necesitas en el paso 2. Si es `null`, pídeselo a la persona: lo ve en el taller, en Cuenta → «Tu cuenta de Pimia»;
+   - `principal.integrator.pimia_integrator_name`: es el **nombre de integrador en Pimia**, que necesitas en el paso 2. Si es `null` y la vertical sí sale, el taller no está enlazado con Pimia: que una persona propietaria pulse «Enlazar con tu cuenta de Pimia» en Mi cuenta → Conexiones → «Tu cuenta de Pimia». Ahí mismo se ve después;
    - el aviso `no_work_environment`: es normal al empezar. Aún no hay repositorio, y **lo vinculas tú** en el paso 4, cuando la persona haya dado acceso al repositorio en el paso 3.
 
 ## 2. Crea el módulo
@@ -72,7 +72,7 @@ retomar              {"vertical": "<clave de la vertical>"}
 
 Si `vincular` responde `409 cuenta_no_enlazada`, el taller todavía no puede leer el repositorio: falta el acceso del paso 3, no otro permiso para ti.
 
-`retomar` te dice en `module_cycle` qué falta y a quién le toca, en orden y **hasta el final del ciclo**. Para sacar y registrar la versión (paso 5) solo cuentan `module`, `version`, `ci_image` y `module_registration`. Lo demás (dirección de pruebas, entrega, ejecutor, evidencia y validación) es del paso 6 en adelante: no esperes por ello.
+`retomar` te dice en `module_cycle` qué falta y a quién le toca, en orden y **hasta el final del ciclo**. Para sacar y registrar la versión (paso 5) solo cuentan `module`, `version`, `ci_image` y `module_registration`. Con una excepción: si sale `development_destination`, la vertical no está dada de alta en Pimia o su entorno no está listo, y sin eso el módulo no se registra. Dale a la persona su `person_url` y espera antes de sacar la versión. Lo demás (dirección de pruebas, entrega, ejecutor, evidencia y validación) es del paso 6 en adelante: no esperes por ello.
 
 ## 5. Saca la primera versión
 
@@ -80,7 +80,7 @@ Si `vincular` responde `409 cuenta_no_enlazada`, el taller todavía no puede lee
 git tag v1 && git push origin v1
 ```
 
-GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un minuto o dos y sin clave. No registres tú la versión. En «Actions» son dos flujos seguidos: `dvi-image`, que sale con la etiqueta (`v1`), y `dvi-register`, que GitHub apunta siempre en `main`; no lo busques por la etiqueta. Compruébalo con `get_erp_module`: el módulo tiene que salir `registered`. Si no, `last_attempt.error_code` dice por qué.
+GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un minuto o dos y sin clave. No registres tú la versión. En «Actions» son dos flujos seguidos: `dvi-image`, que sale con la etiqueta (`v1`), y `dvi-register`, que GitHub apunta siempre en `main`; no lo busques por la etiqueta. Compruébalo con `get_erp_module`: el módulo tiene que salir `registered`. Si no, `last_attempt.error_code` dice por qué; si no hay ningún intento, falta algo de la persona: míralo en `module_cycle`.
 
 ## 6. Instálala y que la persona la abra
 
@@ -88,7 +88,7 @@ GitHub construye la imagen y la registra **sola** en el taller y en Pimia, en un
    - **Si no tiene servidor, o está vacío:** [Tu servidor desde cero](servidor-propio.md), de principio a fin. Empieza por lo que le tienes que pedir, para pedírselo todo de una vez.
    - **Si ya tiene uno preparado:** `README.md` del módulo, «Instalar una versión en el servidor». Necesita permiso para leer la imagen en el registro de GitHub.
 2. Pide a la persona que ponga esa dirección en `https://dvi.taskai.work/verticales/<clave>#direccion-de-pruebas`. Tú no puedes.
-3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical: se abre su panel (`https://panel.taskai.work`) y el módulo sale en el menú.
+3. En su panel central (`https://central.taskai.work`), que entre en la empresa de desarrollo de la vertical (allí se llama «Empresa de pruebas», y el botón es «Entrar»; si ha caducado, antes «Renovar 30 días»): se abre su panel (`https://panel.taskai.work`) y el módulo sale en el menú.
 4. Monta [el ejecutor](ejecutor.md) en el servidor: a partir de ahí, cada versión que se autorice se instala sola.
 
 A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…).
@@ -97,7 +97,7 @@ A partir de aquí, cada cambio es otra etiqueta (`v2`, `v3`…).
 
 Vale para cada versión. `retomar` te dice en `module_cycle` por dónde vas.
 
-1. **Que se autorice su entrega.** Si `module_cycle` te la pide a ti, usa `list_delivery_policies` y `authorize_delivery_by_policy`. Si se la pide a la persona, dale el `person_url` y dile que pulse «Autorizar una entrega», elija la versión y su entorno de desarrollo, y pulse «Autorizar».
+1. **Que se autorice su entrega.** Si `module_cycle` te la pide a ti, usa `list_delivery_policies` y `authorize_delivery_by_policy`. Si se la pide a la persona, dale el `person_url` y dile que pulse «Autorizar una entrega», elija la versión y su entorno de desarrollo, escriba el motivo y pulse «Autorizar».
 2. **Espera al ejecutor.** La instala en un minuto o dos. `get_module_deployments` trae el `entrega_id` en `destinations[].last_delivered`; está instalada cuando su `estado` es `ejecutada`.
 3. **Pide al taller que la compruebe:**
 
@@ -124,7 +124,7 @@ Vale para cada versión. `retomar` te dice en `module_cycle` por dónde vas.
    - lee la evidencia entera con `get_evidence {"vertical": "<clave de la vertical>", "evidencia_id": "<id>"}`. Dice lo que afirma quien la publicó, no que sea cierto;
    - comprueba por tu cuenta que la dirección de pruebas sirve ese commit (`/api/version`) y que el cambio hace lo que dice. `observe_delivery` no te toca: tu clave no tiene ese permiso;
    - las pantallas dentro de Pimia las mira la persona al validar. Di en la nota que no las has visto; no es motivo para no confirmar;
-   - veredicto: `confirmada` si se cumple lo importante, `parcial` si una parte importante no se cumple o no se ha podido comprobar, `rechazada` si no hace lo que dice. No se puede corregir después.
+   - veredicto: `confirmada` si se cumple lo importante, `parcial` si una parte importante no se cumple o no se ha podido comprobar, `rechazada` si no hace lo que dice. No se borra: si te equivocas, vuelve a llamar a `atestar` y di por qué en la nota. Cuenta el último, salvo que ya lo haya revisado una persona.
 6. **La valida la persona.** `module_cycle` ya solo le pide eso: dale su `person_url` y dile qué mirar.
 
 ## Lo que es de la persona
@@ -157,6 +157,8 @@ Algunos textos del taller nombran `dvi`, un programa de terminal. No lo necesita
 | `erp_module_owner_mismatch` | El `owner` de `module.json` no es el nombre de integrador en Pimia | Corrígelo y saca otra versión |
 | `module_used_by_other_vertical` | Esa clave de módulo ya la usa otra vertical tuya | Otra `key` en `module.json` y otra versión |
 | La construcción de GitHub falla al momento | Falta `DVI_BASE_REF` o apunta a un commit que no existe | Revisa la variable |
+| `409 delivery_policy_not_applicable` al autorizar, con `no_independent_attestation` en `reasons[]` | Las entregas solas que la persona activa en «Servidores» o al conectarte piden antes una comprobación de esa versión confirmada por otro. Las que se activan al crear la vertical, no: se comprueba ya instalada | Que la autorice ella |
 | `409 transicion_invalida` al observar | La versión todavía no está instalada | Espera al ejecutor; si tarda, mira su apartado «Si algo falla» en [su guía](ejecutor.md) |
 | `409 content_mismatch` al observar | En la dirección de pruebas corre otra versión, u otro módulo | `campo`, `esperado` y `observado` dicen qué; corrígelo y repite |
+| `409 erp_session_refused` al observar, con `sandbox_expired` en `erp_error` | La empresa de desarrollo ha caducado: dura 30 días | Que la persona pulse «Renovar 30 días» en su panel central, y repite |
 | `502 module_observation_unavailable` al observar | El módulo o la empresa de desarrollo no responden | `step` y `reason` dicen cuál y por qué. La dirección tiene que ser pública y con `https` |

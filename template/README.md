@@ -12,11 +12,11 @@ npm run image    # imagen de producción
 
 ## El dueño del módulo: `owner` en `module.json`
 
-`owner` es el **nombre de integrador en Pimia** de quien publica el módulo. La persona lo ve en el taller, en **Cuenta →
-«Tu cuenta de Pimia» → «Nombre de integrador en Pimia»**; con el taller enlazado a la cuenta de Pimia es también el nombre
-del integrador en el taller. Se pone al crear el módulo (`npm run new-module -- <clave> --owner <nombre de integrador>`)
-o se cambia aquí antes de la primera versión. El valor por defecto, `dvi-base`, solo vale para el doble de Pimia del
-arranque local. Con `key`, forma la audiencia del token de módulo (`<owner>/<key>`): si `owner` no es el nombre de
+`owner` es el **nombre de integrador en Pimia** de quien publica el módulo. La persona lo ve en el taller, en **Mi cuenta →
+Conexiones → «Tu cuenta de Pimia» → «Nombre de integrador en Pimia»**, con el taller enlazado a la cuenta de Pimia. No es
+el nombre del taller, que se puede cambiar. Se pone al crear el módulo
+(`npm run new-module -- <clave> --owner <nombre de integrador>`) o se cambia aquí antes de la primera versión. El valor por
+defecto, `dvi-base`, solo vale para el doble de Pimia del arranque local. Con `key`, forma la audiencia del token de módulo (`<owner>/<key>`): si `owner` no es el nombre de
 integrador de la cuenta, Pimia no registra el módulo y hace falta otra versión con el `module.json` corregido.
 
 ## La imagen de producción, por CI (cuando este módulo es la raíz de su repositorio)
@@ -42,7 +42,7 @@ Opcionales: la variable `DVI_URL` (la URL de la API del DVI terminada en `/v1`; 
 y `DVI_ENTREGABLE_ID`, solo si el DVI responde que el repositorio sirve a más de un entregable (`409 ci_target_ambiguous`).
 Un repositorio que ya tiene el secreto `DVI_CI_TOKEN` (un principal del DVI con `leer` y `publicar` sobre la vertical)
 sigue con esa vía, con las variables `DVI_VERTICAL` y `DVI_ENTREGABLE_ID`, como antes. En el servidor, la lectura del
-registro es el token personal del integrador (su `docker login ghcr.io`, con caducidad; ver la receta del servidor del DVI).
+registro es el token personal del integrador (su `docker login ghcr.io`, con caducidad; ver `docs/servidor-propio.md` de dvi-base, paso 4).
 
 El `.env` del servidor sale de [`.env.example`](.env.example). `PIMIA_HOST_ORIGINS` es la **lista exacta** de anfitriones
 que pueden embeber las pantallas, separados por comas: el panel de Pimia del entorno y, cuando exista, la app de tu
@@ -83,8 +83,10 @@ vuelve solo a la anterior. Para volver después, la misma orden con la imagen an
 
 1. Instala la versión en la de pruebas y mírala en tu empresa de desarrollo.
 2. Instala **la misma imagen** en la de los clientes. Desde ese momento usan el código nuevo.
-3. Publícala en el panel central: es lo que les lleva el menú, las pantallas y los permisos nuevos. Con la vertical en
-   producción, Pimia comprueba que esa versión es la que corre en la dirección de los clientes, y si no, no publica.
+3. Publícala en el panel central: es lo que les lleva el menú y las pantallas nuevas, sin que tengan que aceptar nada. Hazlo
+   aunque no traiga pantallas: si añade un permiso en `scopes`, hasta que la publiques lo que lo use les dice «Esta parte
+   todavía no está disponible». Con la vertical en producción, Pimia comprueba que esa versión es la que corre en la
+   dirección de los clientes, y si no, no publica.
 
 Al volver atrás cambia el código, no lo publicado. Si ya habías publicado la versión nueva y traía pantallas, siguen en el
 menú y no abren hasta que instales y publiques otra versión.
@@ -97,10 +99,10 @@ clientes y no se borran solas: guárdalas o bórralas tú.
 ## La carpeta `.dvi/`
 
 Solo se versiona `.dvi/documentos.yml`, la convención con la que el taller lee los documentos de la vertical (entrevistas,
-requisitos…). La plantilla trae un ejemplo válido, con la forma explicada en sus comentarios: adáptalo a tus carpetas. Dos
-errores que el taller no avisa: `ficheros` es **un** patrón entre comillas (`ficheros: "*.md"`; con `["*.md"]` no casa
-con nada y la entrada no lista ningún documento), y `excluir` lleva nombres exactos (un patrón no excluye nada). Lo demás de `.dvi/` es local y git lo ignora: ahí guarda
-`npm run up` las contraseñas de `.dvi/local.env`.
+requisitos…). La plantilla trae un ejemplo válido, con la forma explicada en sus comentarios: adáptalo a tus carpetas.
+`ficheros` es **un** patrón entre comillas (`ficheros: "*.md"`); con una lista (`["*.md"]`) el taller da error y no lee
+ninguno de los documentos declarados. Lo que no avisa es `excluir`: lleva nombres exactos, y un patrón no excluye nada. Lo
+demás de `.dvi/` es local y git lo ignora: ahí guarda `npm run up` las contraseñas de `.dvi/local.env`.
 
 ## La clave de la entrada de clientes, en el servidor
 

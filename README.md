@@ -33,7 +33,7 @@ Para trabajar en la base: `npm install`, `npm test` (pruebas unitarias), `npm ru
 
 ## Una vertical de módulo, paso a paso
 
-1. **Crear el módulo** desde la plantilla: `npm run new-module -- <clave> --owner <nombre de integrador en Pimia> --name "Nombre visible"`. El nombre de integrador lo ve la persona en el taller, en Cuenta → «Tu cuenta de Pimia». Queda en `examples/<clave>`, con:
+1. **Crear el módulo** desde la plantilla: `npm run new-module -- <clave> --owner <nombre de integrador en Pimia> --name "Nombre visible"`. El nombre de integrador lo ve la persona en el taller, en Mi cuenta → Conexiones → «Tu cuenta de Pimia». Queda en `examples/<clave>`, con:
    - `module.json`: dueño, clave, esquema y ámbitos;
    - `migrations/` y `seeds/`;
    - las pantallas, en `src/ui`;
@@ -42,7 +42,7 @@ Para trabajar en la base: `npm install`, `npm test` (pruebas unitarias), `npm ru
    - un `compose.yaml` para el arranque local;
    - un `AGENTS.md` para el agente que lo construye.
 2. **Construir el dominio** en el módulo: tablas en `migrations/` (nombres `0001_nombre.sql`), rutas y pantallas con el kit. Se prueba en local contra el doble de Pimia (`npm run up` desde la carpeta del módulo).
-3. **Darle su repositorio.** La raíz del módulo es la raíz del repositorio de la vertical: `module.json` y `migrations/` en la raíz, donde los lee el panel de verticales del integrador. Con la variable `DVI_BASE_REF` puesta (el commit de tu clon de dvi-base), el primer push a `main` ya construye: la CI mete el módulo sobre dvi-base y su `Dockerfile` lo añade al `package-lock.json` de la base sin mover nada de lo que esta fija.
+3. **Darle su repositorio.** La raíz del módulo es la raíz del repositorio de la vertical: `module.json` y `migrations/` en la raíz, donde los lee el taller. Con la variable `DVI_BASE_REF` puesta (el commit de tu clon de dvi-base), el primer push a `main` ya construye: la CI mete el módulo sobre dvi-base y su `Dockerfile` lo añade al `package-lock.json` de la base sin mover nada de lo que esta fija.
    En `.dvi/` solo se versiona `.dvi/documentos.yml` (la convención de documentos del taller; la plantilla trae un ejemplo válido); lo demás, como `.dvi/local.env`, es local.
 4. **Crear una versión con una etiqueta de Git.** Las versiones las define el integrador: cuando el trabajo está listo para entregarse, marca el commit con una etiqueta `v*` y la empuja:
 
@@ -51,9 +51,9 @@ Para trabajar en la base: `npm install`, `npm test` (pruebas unitarias), `npm ru
    git push origin v5
    ```
 
-   Los commits a `main` sin etiqueta no crean nada en el panel de verticales: solo se comprueba que la imagen construye. Al empujar la etiqueta, la plantilla hace dos cosas con sus dos flujos de GitHub Actions:
+   Los commits a `main` sin etiqueta no crean nada en el taller: solo se comprueba que la imagen construye. Al empujar la etiqueta, la plantilla hace dos cosas con sus dos flujos de GitHub Actions:
    - `.github/workflows/dvi-image.yml` construye la imagen de producción del commit etiquetado (target `module`, con `BUILD_REVISION` igual al commit) sobre esta base en el commit fijado, la publica en GHCR como paquete privado del repositorio y deja su digest;
-   - `.github/workflows/dvi-register.yml` la registra como la construcción de la versión de ese commit, con la etiqueta en su nota («versión 5 · v5»). Lo hace **sin clave**: se identifica ante el panel de verticales con el token OIDC de GitHub Actions, y el panel deduce la vertical y el entregable del repositorio. Para que funcione solo tiene que existir el repositorio **vinculado a su vertical en el panel como el repositorio del módulo** y **accesible para la App de GitHub del panel**: ni secretos ni variables de vertical o entregable.
+   - `.github/workflows/dvi-register.yml` la registra como la construcción de la versión de ese commit, con la etiqueta en su nota («versión 5 · v5»). Lo hace **sin clave**: se identifica ante el taller con el token OIDC de GitHub Actions, y el taller deduce la vertical y el entregable del repositorio. Para que funcione solo tiene que existir el repositorio **vinculado a su vertical en el taller como el repositorio del módulo** y **accesible para la App de GitHub del taller**: ni secretos ni variables de vertical o entregable.
 
    Cada versión es una imagen fija: un commit, un digest.
 5. **Desplegar por digest** en el servidor del integrador: `deploy/compose.server.yaml` arranca exactamente la imagen `<repositorio>@sha256:…` que le indica [el ejecutor](docs/ejecutor.md), con la credencial de lectura del registro del propio integrador. El mismo digest en desarrollo, piloto y producción.

@@ -59,3 +59,14 @@ test('los errores del módulo salen con su código y sus errores por campo; los 
   await assert.rejects(createModuleApi({ session: s.session, fetch: async () => { throw new TypeError('fetch failed') } }).get('/x'), (e: unknown) => e instanceof ModuleApiError && e.status === 0 && e.code === 'network')
   assert.deepEqual(s.calls.reported, [['not_in_plan', 403]], 'solo lo que bloquea')
 })
+
+test('sin una respuesta que leer, el mensaje lo pone el kit, y el cliente lo lee: no habla de Pimia ni del módulo', async () => {
+  const s = source()
+  const failures = [async () => new Response('<html>', { status: 502 }), async () => Response.json({}, { status: 418 }), async () => { throw new TypeError('fetch failed') }]
+  for (const fetch of failures) {
+    await assert.rejects(createModuleApi({ session: s.session, fetch }).post('/x', {}), (e: unknown) => {
+      assert.ok(e instanceof ModuleApiError); assert.ok(e.message); assert.doesNotMatch(e.message, /pimia|m[óo]dulo|permiso|licencia|anfitri[óo]n/i)
+      return true
+    })
+  }
+})

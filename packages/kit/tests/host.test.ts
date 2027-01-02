@@ -85,7 +85,8 @@ test('una sesión de otra empresa u otra instancia, o sin token, se rechaza', as
     const host = connectHost({ allowedOrigins: ALLOWED, window: win })
     const pending = host.getSession()
     deliver(session(extra))
-    await assert.rejects(pending, (e: unknown) => e instanceof HostError && e.code === code, JSON.stringify(extra))
+    await assert.rejects(pending, (e: unknown) => e instanceof HostError && e.code === code
+      && !/pimia|m[óo]dulo|instancia|anfitri[óo]n/i.test(e.message), JSON.stringify(extra)) // el mensaje lo lee el cliente
     host.close()
   }
 })
@@ -106,7 +107,8 @@ test('a punto de caducar o tras un 401 se pide otra; dos peticiones a la vez com
 test('si el anfitrión no contesta, se rinde a tiempo; cerrada, no espera', async () => {
   const { win } = frame()
   const host = connectHost({ allowedOrigins: ALLOWED, window: win, timeoutMs: 20 })
-  await assert.rejects(host.getSession(), (e: unknown) => e instanceof HostError && e.code === 'timeout')
+  await assert.rejects(host.getSession(), (e: unknown) => e instanceof HostError && e.code === 'timeout'
+    && e.message === 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.')
   host.close()
   await assert.rejects(host.requestSession(), (e: unknown) => e instanceof HostError && e.code === 'closed')
 })

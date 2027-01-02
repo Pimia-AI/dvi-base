@@ -18,19 +18,28 @@ export const json = (body: unknown, status = 200, headers: Record<string, string
 export const jsonError = (status: number, error: string, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
   json({ error, message, ...extra }, status, headers)
 
+/**
+ * Los lee el cliente del integrador: si algo falla al guardar, la pantalla enseña el mensaje tal cual. Son las frases de
+ * `ModuleErrorState` (kit), más la de los 401, que allí no tiene la suya; y, como allí, no nombran a Pimia, ni módulos, ni
+ * permisos, ni licencias. Quien programa o da soporte tiene el motivo en el código (`docs/contrato-embebido.md` §4.3).
+ */
+const SESSION = 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.'
+const UNAVAILABLE = 'Esta parte no está disponible ahora mismo. Vuelve a intentarlo en unos segundos. Si sigue igual, avisa a quien te lleva el programa.'
 const MESSAGES: Record<string, string> = {
-  unauthorized: 'Hace falta un token de módulo de Pimia válido.',
-  wrong_audience: 'El token es de otro módulo.',
-  token_expired: 'El token ha caducado.',
-  token_revoked: 'La sesión del módulo se ha cerrado.',
-  forbidden: 'El token es de otra empresa.',
-  company_required: 'Falta la empresa (cabecera `company`).',
-  tenant_required: 'Falta la instancia (cabecera `x-pimia-tenant`) o no es un nombre válido.',
-  tenant_mismatch: 'Este módulo sirve a otra instancia.',
-  not_in_plan: 'El plan de esta instancia no incluye este módulo.',
-  insufficient_scope: 'La persona no tiene permiso para esto en el módulo.',
-  pimia_unavailable: 'No se pudo comprobar la sesión con Pimia.',
+  unauthorized: SESSION,
+  wrong_audience: SESSION,
+  token_expired: SESSION,
+  token_revoked: SESSION,
+  forbidden: 'No tienes acceso con esta empresa. Cambia de empresa e inténtalo de nuevo.',
+  company_required: 'Falta la empresa. Elige con qué empresa trabajas e inténtalo de nuevo.',
+  tenant_required: 'Falta la empresa. Recarga la página o vuelve a abrirla desde el menú.',
+  tenant_mismatch: 'Esta pantalla es de otra empresa. Recarga la página o vuelve a abrirla desde el menú.',
+  not_in_plan: 'Esta parte no está en tu plan. Si crees que deberías tenerla, habla con quien te lleva el programa.',
+  insufficient_scope: 'Esta parte todavía no está disponible. Si la necesitas, habla con quien te lleva el programa.',
+  pimia_unavailable: 'No se pudo comprobar tu sesión. Suele ser pasajero: vuelve a intentarlo en unos segundos.',
 }
+/** El 503 de lo inesperado, sin detalles: el mismo en las rutas del módulo, en el servidor y en la entrada de clientes. */
+export const unavailable = (headers: Record<string, string> = {}) => jsonError(503, 'unavailable', UNAVAILABLE, {}, headers)
 
 export async function readJson(request: Request, maxBytes = 64 * 1024): Promise<Record<string, unknown>> {
   if (Number(request.headers.get('content-length') ?? 0) > maxBytes) throw new ModuleHttpError(413, 'too_large', 'El cuerpo es demasiado grande.')
@@ -54,7 +63,7 @@ export interface RouteRequirements {
 /** Comprueba la sesión (y el permiso de la ruta) y traduce cualquier fallo a una respuesta JSON sin interioridades. */
 export async function withModule(request: Request, deps: ModuleDeps, handler: (session: ModuleSession) => Promise<Response>, requirements: RouteRequirements = {}): Promise<Response> {
   // Un permiso sin declarar es un error de programación del módulo, no de quien llama: 503 y se ve en las pruebas.
-  if (requirements.scope && !deps.scopes?.includes(requirements.scope)) return jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.')
+  if (requirements.scope && !deps.scopes?.includes(requirements.scope)) return unavailable()
   let session: ModuleSession
   try {
     session = await deps.session(request.headers)
@@ -71,6 +80,6 @@ export async function withModule(request: Request, deps: ModuleDeps, handler: (s
     if (error instanceof ModuleHttpError) return jsonError(error.status, error.code, error.message, error.errors ? { errors: error.errors } : {})
     if (error instanceof Conflict) return jsonError(409, 'conflict', error.message)
     if (error instanceof RangeError) return jsonError(400, 'invalid', 'Parámetros fuera de rango.')
-    return jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.')
+    return unavailable()
   }
 }

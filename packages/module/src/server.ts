@@ -1,7 +1,7 @@
 import { createServer, STATUS_CODES, type IncomingMessage, type Server, type ServerOptions, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { CLIENT_DOOR_ROUTE, MODULE_HEADERS, createRouteTable, type Method, type RouteDef, type RouteParams, type RouteTable } from './routes'
-import { json, jsonError } from './http'
+import { json, jsonError, unavailable } from './http'
 import { NO_DIAGNOSTICS } from './diagnostics'
 import type { Ui } from './ui'
 /**
@@ -110,7 +110,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, table: RouteTabl
     await respond(res, await handler(request, route.params))
   } catch {
     if (res.headersSent) { res.destroy(); return }
-    await respond(res, jsonError(503, 'unavailable', 'El módulo no está disponible ahora mismo.')).catch(() => res.destroy())
+    await respond(res, unavailable()).catch(() => res.destroy())
   }
 }
 

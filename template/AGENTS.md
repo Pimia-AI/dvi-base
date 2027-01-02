@@ -70,10 +70,12 @@ git ni en ningún otro sitio.
    sobra. La marca es una promesa: antes de publicar, pasa las pruebas de la versión anterior sobre las tablas nuevas. Para
    quitar una columna, primero una versión que ya no la use y, más adelante, otra que la borre.
 5. **Pantallas:** solo con `@dvi-base/kit` y dentro de `<ModuleApp>`; sin colores literales (solo tokens); sin login;
-   el token vive en memoria. Se abren dentro del panel de Pimia (contrato embebido); sueltas dicen «Abre este módulo
-   desde Pimia».
+   el token vive en memoria. Se abren dentro del panel de Pimia (contrato embebido); sueltas piden abrirlas desde el
+   programa. El cliente compra un solo programa, el del integrador. En las pantallas no escribas Pimia, permisos,
+   licencias ni quién paga; tampoco que eso es un módulo o una instancia.
 6. **Errores** con su código: `ModuleHttpError(422, 'validation', mensaje, errores por campo)`, `404 not_found`,
-   `Conflict` (409). Los mensajes, en español y diciendo qué hacer.
+   `Conflict` (409). Los mensajes, en español y diciendo qué hacer. Al guardar, la pantalla los enseña tal cual: sigue
+   también aquí la regla 5.
 7. **Idioma:** el código en inglés (ficheros, variables, tablas, columnas, claves JSON, rutas); lo que lee una persona
    en español (comentarios, textos de pantalla, mensajes, commits).
 8. **Nada de secretos en git.** Las contraseñas locales están en `.dvi/local.env` (ignorado); el token del DVI, en la

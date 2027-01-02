@@ -120,7 +120,7 @@ function Pieces() {
       <Section title="Botones" description="Una sola acción negra por pantalla. Las demás, con borde o sin él; el color no destaca nada.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Specimen name="Button primary · secondary · ghost · danger"><Button>Guardar</Button><Button variant="secondary">Exportar</Button><Button variant="ghost">Cancelar</Button><Button variant="danger">Descartar</Button></Specimen>
-          <Specimen name="Button size=sm · loading · disabled · ButtonLink"><Button size="sm" variant="secondary">Pequeño</Button><Button loading>Guardando</Button><Button disabled variant="secondary">Sin permiso</Button><ButtonLink href="#piezas" variant="ghost">Enlace</ButtonLink></Specimen>
+          <Specimen name="Button size=sm · loading · disabled · ButtonLink"><Button size="sm" variant="secondary">Pequeño</Button><Button loading>Guardando</Button><Button disabled variant="secondary">Deshabilitado</Button><ButtonLink href="#piezas" variant="ghost">Enlace</ButtonLink></Specimen>
         </div>
       </Section>
       <Section title="Estados de un dato" description="Se leen por el texto y el punto; el color acompaña. Solo «atención» y «error» tiñen el texto.">
@@ -134,7 +134,7 @@ function Pieces() {
           <Notice tone="success" title="Nota guardada">Ya la ve toda la empresa.</Notice>
           <Notice tone="warning" title="La nota cambió mientras la editabas">Otra persona la guardó antes. Recarga para ver su versión.</Notice>
           <Notice tone="info">Los cambios se guardan al pulsar «Guardar nota».</Notice>
-          <Notice tone="danger" title="No se pudo guardar" action={<Button size="sm" variant="secondary">Reintentar</Button>}>El módulo no ha contestado a tiempo.</Notice>
+          <Notice tone="danger" title="No se pudo guardar" action={<Button size="sm" variant="secondary">Reintentar</Button>}>Comprueba la conexión y vuelve a intentarlo.</Notice>
         </div>
       </Section>
       <Section title="Campos" description="Etiqueta arriba, ayuda y error debajo, unidos al control para que un lector de pantalla los lea juntos.">
@@ -155,7 +155,9 @@ function Pieces() {
           <EmptyState icon={<FilePlus2 />} title="Aún no hay notas" description="Cuando alguien de la empresa apunte algo, aparecerá aquí." action={<Button icon={<Plus />}>Nueva nota</Button>} />
           <LoadingState rows={4} />
           <ModuleErrorState error={{ status: 403, code: 'not_in_plan' }} />
+          <ModuleErrorState error={{ status: 403, code: 'insufficient_scope' }} />
           <ModuleErrorState error={{ status: 503, code: 'pimia_unavailable' }} onRetry={() => {}} />
+          <ModuleErrorState error={{ status: 503, code: 'unavailable' }} onRetry={() => {}} />
         </div>
       </Section>
       <Section title="Tokens" description="Los únicos colores literales del kit viven en styles.css; las pantallas usan estos nombres.">

@@ -43,7 +43,7 @@ test('el bundle arranca solo con PIMIA_BASE_URL y la base; fuera de su tabla, 40
     }
     const api = await rawRequest(port, 'GET', '/api/notes', { company: '1' })
     assert.equal(api.status, 401); assert.equal(api.headers['www-authenticate'], 'Bearer'); assert.equal(api.headers['content-type'], 'application/json')
-    assert.deepEqual(JSON.parse(api.body), { error: 'unauthorized', message: 'Hace falta un token de módulo de Pimia válido.' }); moduleHeaders(api, 'API')
+    assert.deepEqual(JSON.parse(api.body), { error: 'unauthorized', message: 'No se pudo comprobar tu sesión. Recarga la página o vuelve a abrirla desde el menú.' }); moduleHeaders(api, 'API')
     for (const [method, target, allow] of [['TRACE', '/healthz', 'GET'], ['TRACE', '/api/notes', 'GET, POST'], ['HEAD', '/readyz', 'GET'], ['POST', '/api/version', 'GET'], ['DELETE', `/api/notes/${id}`, 'GET, PUT']]) {
       const reply = await rawRequest(port, method, target)
       assert.equal(reply.status, 405, `${method} ${target}`); assert.equal(reply.headers.allow, allow); assert.equal(reply.body, ''); moduleHeaders(reply, `${method} ${target}`)

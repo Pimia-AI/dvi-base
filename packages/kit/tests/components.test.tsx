@@ -9,6 +9,9 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Button, DataTable, Field, TextInput, ChoiceGroup, CountTabs, ModuleErrorState, StatusBadge, PageHeader, EmptyState } from '../src/index'
 
+/** Lo de dentro, que el cliente del integrador no tiene por qué ver (regla 5 de `template/AGENTS.md`). */
+const INNER_WORDS = /pimia|m[óo]dulo|permiso|licencia|instancia|anfitri[óo]n|token|\bpanel\b/i
+
 test('el botón primario es la acción negra; ocupado, deshabilitado y con aria-busy', () => {
   const html = renderToStaticMarkup(<Button>Guardar</Button>)
   assert.match(html, /type="button"/); assert.match(html, /bg-primary text-primary-foreground/)
@@ -50,11 +53,37 @@ test('la tabla: cabeceras con scope, filas, y el vacío cuando no hay filas', ()
 
 test('cada error del módulo dice qué pasa y qué hacer, con su código a la vista', () => {
   const notInPlan = renderToStaticMarkup(<ModuleErrorState error={{ status: 403, code: 'not_in_plan' }} onRetry={() => {}} />)
-  assert.match(notInPlan, /Esta empresa no tiene este módulo/); assert.match(notInPlan, /403 · not_in_plan/)
+  assert.match(notInPlan, /Esta parte no está en tu plan/); assert.match(notInPlan, /403 · not_in_plan/)
   assert.doesNotMatch(notInPlan, /Reintentar/, 'reintentar no arregla un plan')
   const down = renderToStaticMarkup(<ModuleErrorState error={{ status: 503, code: 'pimia_unavailable' }} onRetry={() => {}} />)
-  assert.match(down, /No se pudo comprobar tu sesión con Pimia/); assert.match(down, /Reintentar/)
+  assert.match(down, /No se pudo comprobar tu sesión</); assert.match(down, /Reintentar/)
+  assert.match(down, />503</, 'el número basta para soporte: el código nombra a Pimia')
+  assert.match(renderToStaticMarkup(<ModuleErrorState error={{ status: 503, code: 'unavailable' }} />), />503 · unavailable</)
+  const notYet = renderToStaticMarkup(<ModuleErrorState error={{ status: 403, code: 'insufficient_scope' }} onRetry={() => {}} />)
+  assert.match(notYet, /Esta parte todavía no está disponible/); assert.match(notYet, /403 · insufficient_scope/)
+  assert.doesNotMatch(notYet, /Reintentar/, 'reintentar no publica la versión')
   assert.match(renderToStaticMarkup(<ModuleErrorState error={{ code: 'raro' }} />), /Algo ha fallado/)
+})
+
+test('el cliente ve un solo programa: ningún error habla de Pimia, módulos, permisos ni licencias', () => {
+  // Los códigos que da el módulo (`packages/module/src/session.ts`, `http.ts`) y el de sin conexión (`api.ts`), más uno desconocido.
+  const codes = ['unauthorized', 'wrong_audience', 'token_expired', 'token_revoked', 'forbidden', 'company_required', 'tenant_required', 'tenant_mismatch',
+    'not_in_plan', 'insufficient_scope', 'pimia_unavailable', 'unavailable', 'network', 'raro']
+  for (const code of codes) {
+    const html = renderToStaticMarkup(<ModuleErrorState error={{ code }} onRetry={() => {}} />)
+    assert.doesNotMatch(html, /pimia/i, code)
+    // El código va a la vista para soporte y no se traduce (`token_expired`): se mira todo lo demás.
+    const text = html.replace(`>${code}<`, '><').replace(/<[^>]*>/g, ' ')
+    assert.match(text, /\w/); assert.doesNotMatch(text, INNER_WORDS, code)
+  }
+})
+
+test('suelta, sin conexión o abriendo: la raíz de las pantallas tampoco habla de Pimia', () => {
+  const source = readFileSync(join(import.meta.dirname, '..', 'src', 'react.tsx'), 'utf8')
+  // Lo que se pinta va al final, desde el primer estado: se mira entero, también lo que no es un título ni una descripción.
+  const painted = source.slice(source.indexOf("if (state.kind === 'standalone')"))
+  for (const expected of ['Abre esta pantalla desde tu programa', 'No se pudo abrir esta pantalla', 'Abriendo…']) assert.ok(painted.includes(`"${expected}"`), expected)
+  assert.doesNotMatch(painted, INNER_WORDS)
 })
 
 test('ningún color literal en los componentes: solo tokens semánticos (los literales viven en styles.css)', () => {
